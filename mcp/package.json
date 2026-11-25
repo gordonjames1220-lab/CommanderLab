@@ -15,7 +15,7 @@
     "test:real": "MCP_E2E=1 vitest run test/realGame.test.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "ws": "^8.21.3",
     "zod": "^4.6.7"
   },
