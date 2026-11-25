@@ -1,5 +1,76 @@
 import type { PermanentView } from '../net/types'
+import { manaSourceSymbols } from './compactCard'
 import { isMarqueePermanent } from './marquee'
+
+const MANA_ADD_RE = /\badds?\b[^.]*(?:\{[WUBRGC]\}|\bmana\b)/i
+
+/** Fallback names when a fixture constructs a canonical mana rock without Oracle rules text. */
+const KNOWN_MANA_ROCK_NAMES = new Set([
+  'sol ring',
+  'arcane signet',
+  'fellwar stone',
+  "commander's sphere",
+  'mind stone',
+  'thought vessel',
+  'mana crypt',
+  'mana vault',
+  'mox diamond',
+  'chrome mox',
+  'mox opal',
+  'mox amber',
+  'lotus petal',
+  'jeweled lotus',
+  'gilded lotus',
+  'thran dynamo',
+  'basalt monolith',
+  'worn powerstone',
+  'hedron archive',
+  'chromatic lantern',
+  'darksteel ingot',
+  'coalition relic',
+  'everflowing chalice',
+  'astral cornucopia',
+  'liquimetal torque',
+  'prismatic lens',
+  'fractured powerstone',
+  'azorius signet',
+  'dimir signet',
+  'rakdos signet',
+  'gruul signet',
+  'selesnya signet',
+  'orzhov signet',
+  'izzet signet',
+  'golgari signet',
+  'boros signet',
+  'simic signet',
+  'talisman of progress',
+  'talisman of dominance',
+  'talisman of indulgence',
+  'talisman of impulse',
+  'talisman of unity',
+  'talisman of hierarchy',
+  'talisman of creativity',
+  'talisman of resilience',
+  'talisman of conviction',
+  'talisman of curiosity',
+  'treasure',
+])
+
+/** True for non-creature, non-land, non-equipment artifacts that produce mana ("mana rocks"). */
+export function isManaRock(perm: PermanentView): boolean {
+  if (permanentKind(perm) !== 'other') return false
+  if (isMarqueePermanent(perm)) return false
+  const types = (perm.cardTypes ?? []).map((t) => String(t).toLowerCase())
+  if (!types.includes('artifact')) return false
+  const subs = Array.isArray(perm.subTypes) ? perm.subTypes.map((s) => String(s).toLowerCase()) : []
+  if (subs.includes('equipment')) return false
+  const rules = perm.rules ?? []
+  if (rules.length > 0) {
+    if (manaSourceSymbols(perm).length > 0) return true
+    return rules.some((r) => MANA_ADD_RE.test(String(r)))
+  }
+  return KNOWN_MANA_ROCK_NAMES.has(String(perm.name ?? '').trim().toLowerCase())
+}
 
 /** The band a permanent is drawn in. A creature that is also a land (Dryad Arbor, an animated Mutavault) fights, so it sits with the creatures, as on the desktop client. */
 export function permanentKind(perm: PermanentView): 'creatures' | 'lands' | 'other' {

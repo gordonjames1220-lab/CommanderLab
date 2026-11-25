@@ -25,7 +25,7 @@ import { groupStackables, TOKEN_PILE_FAN_DELAY_MS } from './stackGroups'
 import type { StackGroup } from './stackGroups'
 import StackPile from './StackPile'
 import { isMarqueePermanent } from './marquee'
-import { bandFill, bandShares, permanentKind } from './bandWeights'
+import { bandFill, bandShares, isManaRock, permanentKind } from './bandWeights'
 import { EMPTY_TARGET_ZONES, type TargetZoneKind } from './targetZones'
 import { isPlayerDefeated, isPlayerOut } from './boardShared'
 import { useBattlefieldPulse } from './seatFocus'
@@ -66,6 +66,8 @@ export interface BoardZoneProps {
   /** BRD-12: the piles are cards in a corner of the board instead of chips on the status row. */
   pileCards?: boolean
   stackHand?: boolean
+  /** Phase 3 Pod row sorting: front row holds creatures/planeswalkers/sagas/battles/non-mana others; rear row splits lands and mana rocks side-by-side. */
+  podRowSort?: boolean
   isTurn?: boolean
   hasPriority?: boolean
 }
@@ -130,6 +132,7 @@ export default function BoardZone({
   seatFocus,
   pileCards = false,
   stackHand = false,
+  podRowSort = false,
   isTurn,
   hasPriority,
 }: BoardZoneProps) {
@@ -165,22 +168,29 @@ export default function BoardZone({
   const setPermanentsBand = useCallback((node: HTMLDivElement | null) => setPermanentsBandEl(node), [])
   const [landsBandEl, setLandsBandEl] = useState<HTMLDivElement | null>(null)
   const [othersBandEl, setOthersBandEl] = useState<HTMLDivElement | null>(null)
+  const [manaRocksBandEl, setManaRocksBandEl] = useState<HTMLDivElement | null>(null)
+  const [nonManaBandEl, setNonManaBandEl] = useState<HTMLDivElement | null>(null)
   const setLandsBand = useCallback((node: HTMLDivElement | null) => setLandsBandEl(node), [])
   const setOthersBand = useCallback((node: HTMLDivElement | null) => setOthersBandEl(node), [])
+  const setManaRocksBand = useCallback((node: HTMLDivElement | null) => setManaRocksBandEl(node), [])
+  const setNonManaBand = useCallback((node: HTMLDivElement | null) => setNonManaBandEl(node), [])
   useDragScroll(creaturesBandEl)
   useDragScroll(permanentsBandEl)
   useDragScroll(landsBandEl)
   useDragScroll(othersBandEl)
+  useDragScroll(manaRocksBandEl)
+  useDragScroll(nonManaBandEl)
   useDragScroll(marqueeEl)
   useTapFlip(permanentsBandEl)
   useTapFlip(landsBandEl)
   useTapFlip(othersBandEl)
+  useTapFlip(manaRocksBandEl)
   const gameId = useStore((s) => s.gameId)
   const gamePlayers = useStore((s) => s.game?.players)
   const gameCycle = useStore((s) => s.game?.gameCycle)
   const bandEls = useMemo(
-    () => [permanentsBandEl, landsBandEl, othersBandEl, creaturesBandEl],
-    [permanentsBandEl, landsBandEl, othersBandEl, creaturesBandEl],
+    () => [permanentsBandEl, landsBandEl, othersBandEl, manaRocksBandEl, nonManaBandEl, creaturesBandEl],
+    [permanentsBandEl, landsBandEl, othersBandEl, manaRocksBandEl, nonManaBandEl, creaturesBandEl],
   )
   useUntapWave(bandEls, tiltedTaps)
   useTokenPop(bandEls, player)
@@ -366,6 +376,9 @@ export default function BoardZone({
   const marqueeEntries = others.filter(([, p]) => isMarqueePermanent(p))
   const marqueeIds = new Set(marqueeEntries.map(([id]) => id))
   const restOthers = others.filter(([id]) => !marqueeIds.has(id))
+  const usePodRowSort = podRowSort && !kindColumns
+  const manaRocks = usePodRowSort ? restOthers.filter(([, p]) => isManaRock(p)) : []
+  const nonManaOthers = usePodRowSort ? restOthers.filter(([, p]) => !isManaRock(p)) : []
 
   // Target zone on the battlefield: highlight the row holding the pointed
   // card (or both when the server declares BATTLEFIELD and nothing resolved).
@@ -373,10 +386,11 @@ export default function BoardZone({
   const permanentsRowTargeted =
     battlefieldFallback ||
     lands.some(([id]) => targetIds.has(id)) ||
-    restOthers.some(([id]) => targetIds.has(id))
+    (usePodRowSort ? manaRocks : restOthers).some(([id]) => targetIds.has(id))
   const creaturesRowTargeted =
     battlefieldFallback ||
     creatures.some(([id]) => targetIds.has(id)) ||
+    (usePodRowSort && nonManaOthers.some(([id]) => targetIds.has(id))) ||
     marqueeEntries.some(([id]) => targetIds.has(id))
 
   const renderCardItem = (id: string, perm: PermanentView, isCreature: boolean, noPreview = false) => {
@@ -517,6 +531,8 @@ export default function BoardZone({
 
   const { groups: landGroups, solos: landSolos } = groupStackables(lands, 'lands', { excludeIds: stackExcludedIds })
   const { groups: tokenGroups, solos: otherSolos } = groupStackables(restOthers, 'other', { excludeIds: stackExcludedIds })
+  const { groups: manaRockGroups, solos: manaRockSolos } = groupStackables(manaRocks, 'other', { excludeIds: stackExcludedIds })
+  const { groups: nonManaGroups, solos: nonManaSolos } = groupStackables(nonManaOthers, 'other', { excludeIds: stackExcludedIds })
   const { groups: creatureTokenGroups, solos: creatureSolos } = groupStackables(creatures, 'creatures', { excludeIds: stackExcludedIds })
 
   const renderStackGroup = (group: StackGroup, isCreature: boolean) => {
@@ -697,6 +713,8 @@ export default function BoardZone({
 
   const landSlots = landGroups.length + landSolos.length
   const otherSlots = tokenGroups.length + otherSolos.length
+  const manaRockSlots = manaRockGroups.length + manaRockSolos.length
+  const nonManaSlots = nonManaGroups.length + nonManaSolos.length
 
   const pileCorner = pileCards ? (
     <div
@@ -749,6 +767,29 @@ export default function BoardZone({
             </div>
           )}
         </>
+      ) : usePodRowSort ? (
+        <>
+          {(landSlots > 0 || manaRockSlots === 0) && (
+            <div
+              ref={setLandsBand}
+              className={`bz-band oz-band pz-band permanents-band bz-lands-band${manaRockSlots === 0 ? ' full-width' : ''}`}
+              data-testid="lands-band"
+            >
+              {landGroups.map((group) => renderStackGroup(group, false))}
+              {landSolos.map(([id, perm]) => renderCardItem(id, perm, false))}
+            </div>
+          )}
+          {manaRockSlots > 0 && (
+            <div
+              ref={setManaRocksBand}
+              className={`bz-band oz-band pz-band bz-mana-rocks-band${landSlots === 0 ? ' permanents-band full-width' : ' bz-mana-rocks-split'}`}
+              data-testid="mana-rocks-band"
+            >
+              {manaRockGroups.map((group) => renderStackGroup(group, false))}
+              {manaRockSolos.map(([id, perm]) => renderCardItem(id, perm, false))}
+            </div>
+          )}
+        </>
       ) : (
         <div ref={setPermanentsBand} className="bz-band oz-band pz-band permanents-band full-width">
           {landGroups.map((group) => renderStackGroup(group, false))}
@@ -783,11 +824,21 @@ export default function BoardZone({
       )}
       <div
         ref={setCreaturesBand}
-        className={`bz-band oz-band pz-band creatures-band${kindColumns && marqueeEntries.length > 0 ? ' bz-split-band' : ''}${!hasCommander && marqueeEntries.length === 0 ? ' full-width' : ''}`}
+        className={`bz-band oz-band pz-band creatures-band${kindColumns && marqueeEntries.length > 0 ? ' bz-split-band' : ''}${!hasCommander && marqueeEntries.length === 0 && (!usePodRowSort || nonManaSlots === 0) ? ' full-width' : ''}`}
       >
         {creatureTokenGroups.map((group) => renderStackGroup(group, true))}
         {creatureSolos.map(([id, perm]) => renderCardItem(id, perm, true))}
       </div>
+      {usePodRowSort && nonManaSlots > 0 && (
+        <div
+          ref={setNonManaBand}
+          className="bz-band oz-band pz-band bz-nonmana-band"
+          data-testid="nonmana-others-band"
+        >
+          {nonManaGroups.map((group) => renderStackGroup(group, false))}
+          {nonManaSolos.map(([id, perm]) => renderCardItem(id, perm, false))}
+        </div>
+      )}
       {marqueeEntries.length > 0 && kindColumns && (
         <div
           ref={setMarqueeEl}
@@ -824,9 +875,14 @@ export default function BoardZone({
         ...(landsBandEl ? [{ id: 'lands', el: landsBandEl, items: [...landGroups.map(pileItem), ...landSolos.map(([id, perm]) => cardItem(id, perm))] }] : []),
         ...(othersBandEl ? [{ id: 'others', el: othersBandEl, items: [...tokenGroups.map(pileItem), ...otherSolos.map(([id, perm]) => cardItem(id, perm))] }] : []),
       ]
-    : permanentsBandEl
-      ? [{ id: 'permanents', el: permanentsBandEl, items: [...landGroups.map(pileItem), ...tokenGroups.map(pileItem), ...landSolos.map(([id, perm]) => cardItem(id, perm)), ...otherSolos.map(([id, perm]) => cardItem(id, perm))] }]
-      : []
+    : usePodRowSort
+      ? [
+          ...(landsBandEl ? [{ id: 'lands', el: landsBandEl, items: [...landGroups.map(pileItem), ...landSolos.map(([id, perm]) => cardItem(id, perm))] }] : []),
+          ...(manaRocksBandEl ? [{ id: 'mana-rocks', el: manaRocksBandEl, items: [...manaRockGroups.map(pileItem), ...manaRockSolos.map(([id, perm]) => cardItem(id, perm))] }] : []),
+        ]
+      : permanentsBandEl
+        ? [{ id: 'permanents', el: permanentsBandEl, items: [...landGroups.map(pileItem), ...tokenGroups.map(pileItem), ...landSolos.map(([id, perm]) => cardItem(id, perm)), ...otherSolos.map(([id, perm]) => cardItem(id, perm))] }]
+        : []
   const creaturesBands: BandRegistration[] = []
   if (hasCommander && commanderEl) {
     creaturesBands.push({
@@ -841,6 +897,13 @@ export default function BoardZone({
       id: 'creatures',
       el: creaturesBandEl,
       items: [...creatureTokenGroups.map(pileItem), ...creatureSolos.map(([id, perm]) => cardItem(id, perm))],
+    })
+  }
+  if (usePodRowSort && nonManaBandEl && nonManaSlots > 0) {
+    creaturesBands.push({
+      id: 'nonmana-others',
+      el: nonManaBandEl,
+      items: [...nonManaGroups.map(pileItem), ...nonManaSolos.map(([id, perm]) => cardItem(id, perm))],
     })
   }
   if (marqueeEl && marqueeEntries.length > 0) {
@@ -867,8 +930,8 @@ export default function BoardZone({
     : null
 
   const hasAnyBoardCards = creatures.length > 0 || hasCommander || lands.length > 0 || others.length > 0
-  const noCreatures = hasAnyBoardCards && creatures.length === 0 && marqueeEntries.length === 0 && !hasCommander
-  const noPermanents = hasAnyBoardCards && lands.length === 0 && others.length === 0
+  const noCreatures = hasAnyBoardCards && creatures.length === 0 && (!usePodRowSort || nonManaOthers.length === 0) && marqueeEntries.length === 0 && !hasCommander
+  const noPermanents = hasAnyBoardCards && lands.length === 0 && (usePodRowSort ? manaRocks.length === 0 : others.length === 0)
 
   const zoneClasses = [
     'board-zone',

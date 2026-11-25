@@ -332,9 +332,25 @@
 }
 
 .bz-band.bz-lands-band,
-.bz-band.bz-others-band {
+.bz-band.bz-others-band,
+.bz-band.bz-mana-rocks-band,
+.bz-band.bz-nonmana-band {
   flex: 1 1 0;
   width: auto;
+}
+
+.bz-band.bz-mana-rocks-band.bz-mana-rocks-split {
+  border-left: 1px solid rgb(var(--gold-rgb) / 0.28);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+}
+
+.bz-band.bz-nonmana-band {
+  border-left: 1px solid var(--line-2);
+}
+
+.bz-creatures-row:has(> .bz-nonmana-band, > .bz-marquee, > .bz-marquee-band) > .creatures-band:empty {
+  flex: 0 0 0;
+  padding: 0;
 }
 
 .bz-band.bz-split-band {

@@ -25,6 +25,7 @@ export interface OpponentZoneProps {
   seatFocus?: SeatFocusControl
   pileCards?: boolean
   stackHand?: boolean
+  podRowSort?: boolean
   isTurn?: boolean
   hasPriority?: boolean
 }

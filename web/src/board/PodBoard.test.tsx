@@ -814,4 +814,104 @@ describe('PodBoard', () => {
       document.documentElement.classList.remove('fx-off')
     }
   })
+
+  it('sorts front row (creatures, planeswalkers/sagas/battles, non-mana artifacts/enchantments) and splits rear row into Lands and Mana Rocks', () => {
+    const idsIn = (el: Element | null) =>
+      Array.from(el?.querySelectorAll('[data-card-id]') ?? []).map((n) => n.getAttribute('data-card-id') ?? '')
+
+    const richBattlefield = {
+      'land-1': makePermanent({ id: 'land-1', name: 'Command Tower', cardTypes: ['Land'], rules: ['{T}: Add one mana of any color.'] }),
+      'land-2': makePermanent({ id: 'land-2', name: 'Seat of the Synod', cardTypes: ['Artifact', 'Land'], rules: ['{T}: Add {U}.'] }),
+      'rock-1': makePermanent({ id: 'rock-1', name: 'Sol Ring', cardTypes: ['Artifact'], rules: ['{T}: Add {C}{C}.'] }),
+      'rock-2': makePermanent({ id: 'rock-2', name: 'Arcane Signet', cardTypes: ['Artifact'], rules: ["{T}: Add one mana of any color in your commander's color identity."] }),
+      'creature-1': makePermanent({ id: 'creature-1', name: 'Birds of Paradise', cardTypes: ['Creature'], power: '0', toughness: '1', rules: ['{T}: Add one mana of any color.'] }),
+      'creature-2': makePermanent({ id: 'creature-2', name: 'Dryad Arbor', cardTypes: ['Creature', 'Land'], power: '1', toughness: '1' }),
+      'art-1': makePermanent({ id: 'art-1', name: 'Panharmonicon', cardTypes: ['Artifact'], rules: ['If an artifact or creature entering causes a triggered ability...'] }),
+      'ench-1': makePermanent({ id: 'ench-1', name: 'Rhystic Study', cardTypes: ['Enchantment'], rules: ['Whenever an opponent casts a spell...'] }),
+      'pw-1': makePermanent({ id: 'pw-1', name: 'Jace, the Mind Sculptor', cardTypes: ['Planeswalker'] }),
+      'saga-1': makePermanent({ id: 'saga-1', name: 'The Akroan War', cardTypes: ['Enchantment', 'Saga'] }),
+      'battle-1': makePermanent({ id: 'battle-1', name: 'Invasion of Zendikar', cardTypes: ['Battle', 'Siege'] }),
+    }
+
+    const oppBattlefield = {
+      'opp-land': makePermanent({ id: 'opp-land', name: 'Forest', cardTypes: ['Land'] }),
+      'opp-rock': makePermanent({ id: 'opp-rock', name: 'Fellwar Stone', cardTypes: ['Artifact'], rules: ['{T}: Add one mana of any color.'] }),
+      'opp-ench': makePermanent({ id: 'opp-ench', name: 'Smothering Tithe', cardTypes: ['Enchantment'], rules: ['Whenever an opponent draws a card...'] }),
+      'opp-cr': makePermanent({ id: 'opp-cr', name: 'Llanowar Elves', cardTypes: ['Creature'], power: '1', toughness: '1' }),
+    }
+
+    const game = makeGameView({
+      activePlayerId: 'p1',
+      players: [
+        makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, commandList: [], battlefield: richBattlefield }),
+        makePlayer({ playerId: 'p2', name: 'Bob', commandList: [], battlefield: oppBattlefield }),
+        makePlayer({ playerId: 'p3', name: 'Carol', commandList: [] }),
+        makePlayer({ playerId: 'p4', name: 'Dave', commandList: [] }),
+      ],
+    })
+
+    const { getByTestId } = render(<PodBoard game={game} />)
+
+    const myZone = getByTestId('pod-quadrant-p1').querySelector('.board-zone')!
+    const myFront = myZone.querySelector('.bz-creatures-row')!
+    const myRear = myZone.querySelector('.bz-permanents-row')!
+
+    // Front row: creatures, non-mana artifacts/enchantments, planeswalkers/sagas/battles
+    expect(idsIn(myFront.querySelector('.creatures-band'))).toEqual(['creature-1', 'creature-2'])
+    expect(idsIn(myFront.querySelector('[data-testid="nonmana-others-band"]'))).toEqual(['art-1', 'ench-1'])
+    expect(idsIn(myFront.querySelector('.bz-marquee'))).toEqual(['pw-1', 'saga-1', 'battle-1'])
+
+    // Rear row: split side-by-side into [Lands] and [Mana Rocks], never mixed
+    const myLands = myRear.querySelector('[data-testid="lands-band"]')!
+    const myRocks = myRear.querySelector('[data-testid="mana-rocks-band"]')!
+    expect(myLands).not.toBeNull()
+    expect(myRocks).not.toBeNull()
+    expect(myLands.compareDocumentPosition(myRocks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(myRocks.classList.contains('bz-mana-rocks-split')).toBe(true)
+    expect(idsIn(myLands)).toEqual(['land-1', 'land-2'])
+    expect(idsIn(myRocks)).toEqual(['rock-1', 'rock-2'])
+
+    // Opponent quadrant follows the exact same separation
+    const bobZone = getByTestId('pod-quadrant-p2').querySelector('.board-zone')!
+    expect(idsIn(bobZone.querySelector('.bz-creatures-row .creatures-band'))).toEqual(['opp-cr'])
+    expect(idsIn(bobZone.querySelector('.bz-creatures-row [data-testid="nonmana-others-band"]'))).toEqual(['opp-ench'])
+    expect(idsIn(bobZone.querySelector('.bz-permanents-row [data-testid="lands-band"]'))).toEqual(['opp-land'])
+    expect(idsIn(bobZone.querySelector('.bz-permanents-row [data-testid="mana-rocks-band"]'))).toEqual(['opp-rock'])
+  })
+
+  it('handles mana-rocks-only rear row and targets the correct Pod row for mana rocks vs non-mana artifacts', () => {
+    const game = makeGameView({
+      activePlayerId: 'p1',
+      players: [
+        makePlayer({
+          playerId: 'p1',
+          name: 'Alice',
+          controlled: true,
+          commandList: [],
+          battlefield: {
+            'rock-1': makePermanent({ id: 'rock-1', name: 'Sol Ring', cardTypes: ['Artifact'], rules: ['{T}: Add {C}{C}.'] }),
+            'ench-1': makePermanent({ id: 'ench-1', name: 'Rhystic Study', cardTypes: ['Enchantment'] }),
+          },
+        }),
+        makePlayer({ playerId: 'p2', name: 'Bob', commandList: [] }),
+        makePlayer({ playerId: 'p3', name: 'Carol', commandList: [] }),
+      ],
+    })
+
+    const rockTarget = render(<PodBoard game={game} targetIds={['rock-1']} />)
+    const alice1 = rockTarget.getByTestId('pod-quadrant-p1').querySelector('.board-zone')!
+    expect(alice1.classList.contains('no-creatures')).toBe(false)
+    expect(alice1.querySelector('[data-testid="lands-band"]')).toBeNull()
+    const rocksBand = alice1.querySelector('[data-testid="mana-rocks-band"]')!
+    expect(rocksBand).not.toBeNull()
+    expect(rocksBand.classList.contains('permanents-band')).toBe(true)
+    expect(alice1.querySelector('.bz-permanents-row')?.classList.contains('target-zone')).toBe(true)
+    expect(alice1.querySelector('.bz-creatures-row')?.classList.contains('target-zone')).toBe(false)
+    rockTarget.unmount()
+
+    const enchTarget = render(<PodBoard game={game} targetIds={['ench-1']} />)
+    const alice2 = enchTarget.getByTestId('pod-quadrant-p1').querySelector('.board-zone')!
+    expect(alice2.querySelector('.bz-permanents-row')?.classList.contains('target-zone')).toBe(false)
+    expect(alice2.querySelector('.bz-creatures-row')?.classList.contains('target-zone')).toBe(true)
+  })
 })

@@ -27,6 +27,7 @@ export interface PlayerZoneProps {
   showHand?: boolean
   kindColumns?: boolean
   pileCards?: boolean
+  podRowSort?: boolean
   isTurn?: boolean
   hasPriority?: boolean
 }

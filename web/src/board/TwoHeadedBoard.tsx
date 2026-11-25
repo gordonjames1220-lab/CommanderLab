@@ -133,6 +133,7 @@ export default function TwoHeadedBoard({
           blockingIds={blockingIds}
           mirrored={mirrored}
           compactPod
+          podRowSort
           isTurn={isTurn}
           hasPriority={hasPriority}
         />
@@ -222,6 +223,7 @@ export default function TwoHeadedBoard({
         onPlayCrossZone={onPlayCrossZone}
         helperEmblems={game?.myHelperEmblems}
         compactPod
+        podRowSort
         showHand={false}
         isTurn={isTurn}
         hasPriority={hasPriority}
