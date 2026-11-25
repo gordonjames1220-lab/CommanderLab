@@ -1,10 +1,7 @@
 import CloseButton from '../ui/CloseButton'
 import Chip from '../ui/Chip'
-import { useState } from 'react'
 import type { UsersView, TableView } from '../net/types'
-import { isUserIgnored, addIgnoredUser, removeIgnoredUser } from './ignoreList'
 import Icon from '../ui/Icon'
-import { appendLocalChatMessage } from '../state/store'
 import RankBadge from './RankBadge'
 import CountryFlag from './CountryFlag'
 import AvatarImage from './AvatarImage'
@@ -17,7 +14,6 @@ interface UserActionModalProps {
   user: UsersView
   currentUsername: string
   tables?: TableView[]
-  onWhisper: (username: string) => void
   onViewLeaderboard: (username: string) => void
   onWatchTable?: (tableId: string) => void
   onClose: () => void
@@ -27,37 +23,17 @@ export default function UserActionModal({
   user,
   currentUsername,
   tables = [],
-  onWhisper,
   onViewLeaderboard,
   onWatchTable,
   onClose,
 }: UserActionModalProps) {
   const { t } = useTranslation()
-  const [isIgnored, setIsIgnored] = useState(() => isUserIgnored(user.userName))
   const isMe = user.userName.toLowerCase() === currentUsername.toLowerCase()
 
   // Find table where player is currently playing, if any
   const currentTable = tables.find((t) =>
     (t.seats ?? []).some((s) => s.playerName?.toLowerCase() === user.userName.toLowerCase())
   )
-
-  const handleWhisper = () => {
-    onWhisper(user.userName)
-    onClose()
-  }
-
-  const handleToggleIgnore = () => {
-    if (isIgnored) {
-      const res = removeIgnoredUser(user.userName)
-      appendLocalChatMessage(res.message)
-      setIsIgnored(false)
-    } else {
-      const res = addIgnoredUser(user.userName)
-      appendLocalChatMessage(res.message)
-      setIsIgnored(true)
-    }
-    onClose()
-  }
 
   const handleWatchGame = () => {
     if (currentTable && onWatchTable) {
@@ -108,16 +84,6 @@ export default function UserActionModal({
 
         {/* Action Buttons Grid */}
         <div className="user-action-body">
-          {!isMe && (
-            <button type="button" className="user-action-btn is-primary" onClick={handleWhisper}>
-              <span className="action-btn-icon"><Icon name="chat" size={16} /></span>
-              <div className="action-btn-text">
-                <span className="action-btn-title">{t('lobby', 'useraction_whisper')}</span>
-                <span className="action-btn-desc">{t('lobby', 'useraction_whisper_hint', { username: user.userName })}</span>
-              </div>
-            </button>
-          )}
-
           {currentTable && currentTable.spectatorsAllowed && onWatchTable && (
             <button type="button" className="user-action-btn spectate-btn" onClick={handleWatchGame}>
               <span className="action-btn-icon"><Icon name="eye" size={16} /></span>
@@ -143,25 +109,6 @@ export default function UserActionModal({
             </div>
           </button>
 
-          {!isMe && (
-            <button
-              type="button"
-              className={`user-action-btn ${isIgnored ? 'unignore-btn' : 'ignore-btn'}`}
-              onClick={handleToggleIgnore}
-            >
-              <span className="action-btn-icon"><Icon name={isIgnored ? 'unlock' : 'ban'} size={16} /></span>
-              <div className="action-btn-text">
-                <span className="action-btn-title">
-                  {isIgnored ? t('lobby', 'useraction_unignore_title') : t('lobby', 'useraction_ignore_full')}
-                </span>
-                <span className="action-btn-desc">
-                  {isIgnored
-                    ? t('lobby', 'useraction_unignore_desc')
-                    : t('lobby', 'useraction_ignore_desc')}
-                </span>
-              </div>
-            </button>
-          )}
         </div>
       </div>
     </div>

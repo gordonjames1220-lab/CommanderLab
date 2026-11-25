@@ -2,8 +2,6 @@ import Button from '../ui/Button'
 import CloseButton from '../ui/CloseButton'
 import { useState, useMemo } from 'react'
 import type { UsersView } from '../net/types'
-import { getIgnoredUsers, removeIgnoredUser } from './ignoreList'
-import { appendLocalChatMessage } from '../state/store'
 import CountryFlag from './CountryFlag'
 import AvatarImage from './AvatarImage'
 import Icon from '../ui/Icon'
@@ -31,13 +29,6 @@ export default function PlayerProfileModal({
 }: PlayerProfileModalProps) {
   const { t } = useTranslation()
   const [viewingUsername, setViewingUsername] = useState<string>(targetUsername || currentUsername)
-  const [ignoredList, setIgnoredList] = useState<string[]>(() => getIgnoredUsers())
-
-  const handleUnignore = (username: string) => {
-    const res = removeIgnoredUser(username)
-    setIgnoredList(getIgnoredUsers())
-    appendLocalChatMessage(res.message)
-  }
 
   const targetUser = useMemo(() => {
     return (
@@ -186,34 +177,6 @@ export default function PlayerProfileModal({
           </div>
         </div>
 
-        {isMyProfile && (
-          <div className="profile-ignored-box">
-            <div className="profile-ignored-header">
-              <h4><Icon name="ban" size={14} /> {t('lobby', 'leaderboard_ignored_title', { count: String(ignoredList.length) })}</h4>
-              <span className="profile-ignored-hint">
-                {t('lobby', 'leaderboard_ignored_hint')}
-              </span>
-            </div>
-            {ignoredList.length > 0 ? (
-              <div className="profile-ignored-list">
-                {ignoredList.map((name) => (
-                  <div key={name} className="profile-ignored-item">
-                    <span className="ignored-item-name"><Icon name="ban" size={12} /> {name}</span>
-                    <Button variant="subtle" size="sm"
-                      onClick={() => handleUnignore(name)}
-                      title={t('lobby', 'leaderboard_unblock') + ' ' + name}>
-                      <Icon name="unlock" size={12} /> {t('lobby', 'leaderboard_unblock')}
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="profile-ignored-empty">
-                {t('lobby', 'leaderboard_no_ignored')}
-              </p>
-            )}
-          </div>
-        )}
       </div>
     </DialogShell>
   )

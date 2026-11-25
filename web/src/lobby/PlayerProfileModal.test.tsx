@@ -1,7 +1,6 @@
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import PlayerProfileModal from './PlayerProfileModal'
-import { addIgnoredUser, resetIgnoredUsersForTest } from './ignoreList'
 import type { UsersView } from '../net/types'
 
 const mockUsers: UsersView[] = [
@@ -34,10 +33,6 @@ const mockUsers: UsersView[] = [
 ]
 
 describe('PlayerProfileModal Component', () => {
-  beforeEach(() => {
-    resetIgnoredUsersForTest()
-  })
-
   afterEach(() => {
     cleanup()
   })
@@ -116,30 +111,4 @@ describe('PlayerProfileModal Component', () => {
     expect(screen.getByText('6')).toBeDefined()
   })
 
-  it('renders ignored users in my profile and allows unignoring', () => {
-    addIgnoredUser('annoying_guy')
-    const onClose = vi.fn()
-    render(<PlayerProfileModal users={mockUsers} currentUsername="player1" onClose={onClose} />)
-
-    expect(screen.getByText(/Jugadores Ignorados & Silenciados \(1\)/i)).toBeDefined()
-    expect(screen.getByText(/annoying_guy/i)).toBeDefined()
-
-    fireEvent.click(screen.getByText('Desbloquear'))
-    expect(screen.getByText(/No tienes a ningún jugador en tu lista/i)).toBeDefined()
-  })
-
-  it('does not show the ignore list on someone else profile', () => {
-    addIgnoredUser('annoying_guy')
-    const onClose = vi.fn()
-    render(
-      <PlayerProfileModal
-        users={mockUsers}
-        currentUsername="player1"
-        targetUsername="mythic_player"
-        onClose={onClose}
-      />,
-    )
-
-    expect(screen.queryByText(/Jugadores Ignorados/i)).toBeNull()
-  })
 })

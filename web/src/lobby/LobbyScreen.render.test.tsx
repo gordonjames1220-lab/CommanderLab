@@ -112,10 +112,6 @@ describe('LobbyScreen', () => {
     expect(() => show()).not.toThrow()
   })
 
-  it('remembers whether the mobile chat was open', () => {
-    show()
-    expect(localStorage.getItem('floating_chat_open')).toBe('0')
-  })
 
   it('lists every table with its count in the heading', () => {
     show(withTables([tableOf('t1', 'Alpha night'), tableOf('t2', 'Beta night')]))

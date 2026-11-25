@@ -118,7 +118,7 @@ Starting while someone is not ready asks for confirmation instead of refusing.
 
 - Why: the desktop waiting dialog has no ready toggle and lets the owner start a ready table at
   any time; the mark adds information, not a gate (decision U4-9, `289ab7edb6`).
-- Guard: `src/lobby/SpectatorStagingScreen.test.tsx` · `e2e/staging.spec.ts` · `e2e/staging-chat.spec.ts`
+- Guard: `src/lobby/SpectatorStagingScreen.test.tsx` · `e2e/staging.spec.ts`
 
 ### LBY-10 · An invite link lands on the table and never carries the password elsewhere
 `#join=<table>` opens the deck dialog with the table password from the link prefilled;
@@ -131,7 +131,7 @@ with a "searching" note, then reported as gone.
   visible notes came from the interactive audit (`f08ed4e46b`); the empty password on a switch is
   `8fbb005e7b`. Opening the login screen prefilled for the other server instead is open work
   (`ROADMAP.md` §4.11).
-- Guard: `src/lobby/useInviteLink.test.tsx` · `src/lobby/deepLink.test.ts` · `src/lobby/JoinTableDialog.test.tsx` · `e2e/invite-link.spec.ts`
+- Guard: `src/lobby/deepLink.test.ts` · `src/lobby/JoinTableDialog.test.tsx`
 
 ### LBY-11 · A finished match shows every player
 The history tab shows each finished match with all of its players (a four-player Commander pod

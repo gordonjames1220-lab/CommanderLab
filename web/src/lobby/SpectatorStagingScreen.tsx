@@ -5,7 +5,6 @@ import { setState } from '../state/state'
 import type { SeatView, TableView } from '../net/types'
 import * as cmds from '../net/commands'
 import { recreateTableArgs } from './stagingRecreate'
-import ChatBox from './ChatBox'
 import { parseReadyMarker } from './chatMessageKind'
 import JoinTableDialog from './JoinTableDialog'
 import CountryFlag from './CountryFlag'
@@ -14,7 +13,6 @@ import Icon from '../ui/Icon'
 import Button from '../ui/Button'
 import Chip from '../ui/Chip'
 import ErrorBanner from '../ui/ErrorBanner'
-import InviteLinkButton from './InviteLinkButton'
 import { formatSeatHistory } from './lobbyUtils'
 import { requestDeckValidation } from './DeckIssuesDialog'
 import type { Deck } from './decks'
@@ -449,7 +447,6 @@ export default function SpectatorStagingScreen({
         {isMe && mode === 'player' && myDeck && (
           <SeatDeck deck={myDeck} onClick={() => setShowChangeDeck(true)} />
         )}
-        {!occupied && <span className="seat-empty-hint">{t('lobby', 'staging_empty_invite_hint')}</span>}
       </div>
     )
   }
@@ -514,9 +511,6 @@ export default function SpectatorStagingScreen({
                   </Chip>
                 )}
               </div>
-            </div>
-            <div className="staging-invite">
-              <InviteLinkButton tableId={activeTable?.tableId} />
             </div>
           </div>
 
@@ -738,15 +732,6 @@ export default function SpectatorStagingScreen({
           )}
         </div>
 
-        <div className="staging-chat-card panel">
-          <div className="staging-chat-header">
-            <h3><Icon name="chat" size={15} /> {t('lobby', tableChatId ? 'staging_table_chat_title' : 'staging_chat_title')}</h3>
-            <span className="chat-hint">{t('lobby', tableChatId ? 'staging_table_chat_hint' : 'staging_table_chat_unavailable')}</span>
-          </div>
-          <div className="staging-chat-body">
-            <ChatBox chatIdOverride={tableChatId} />
-          </div>
-        </div>
       </main>
 
       {showChangeDeck && activeTable && (

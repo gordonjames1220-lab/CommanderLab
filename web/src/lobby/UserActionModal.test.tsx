@@ -50,7 +50,6 @@ describe('UserActionModal', () => {
         user={mockUser}
         currentUsername="JaceHero"
         tables={mockTables}
-        onWhisper={vi.fn()}
         onViewLeaderboard={vi.fn()}
         onWatchTable={vi.fn()}
         onClose={vi.fn()}
@@ -59,30 +58,10 @@ describe('UserActionModal', () => {
 
     expect(screen.getByText('Chandra_Fan')).toBeDefined()
     expect(screen.getByText(/1850/)).toBeDefined()
-    expect(screen.getByText('Enviar Susurro Privado')).toBeDefined()
     expect(screen.getByText('Espectar Partida')).toBeDefined()
     expect(screen.getByText('Ver Perfil y Rango de Liga')).toBeDefined()
-    expect(screen.getByText('Ignorar / Silenciar Usuario')).toBeDefined()
-  })
-
-  it('triggers onWhisper when clicking the whisper button', () => {
-    const onWhisper = vi.fn()
-    const onClose = vi.fn()
-    render(
-      <UserActionModal
-        user={mockUser}
-        currentUsername="JaceHero"
-        tables={mockTables}
-        onWhisper={onWhisper}
-        onViewLeaderboard={vi.fn()}
-        onWatchTable={vi.fn()}
-        onClose={onClose}
-      />,
-    )
-
-    fireEvent.click(screen.getByText('Enviar Susurro Privado'))
-    expect(onWhisper).toHaveBeenCalledWith('Chandra_Fan')
-    expect(onClose).toHaveBeenCalled()
+    expect(screen.queryByText('Enviar Susurro Privado')).toBeNull()
+    expect(screen.queryByText('Ignorar / Silenciar Usuario')).toBeNull()
   })
 
   it('triggers onWatchTable when clicking spectate button', () => {
@@ -93,7 +72,6 @@ describe('UserActionModal', () => {
         user={mockUser}
         currentUsername="JaceHero"
         tables={mockTables}
-        onWhisper={vi.fn()}
         onViewLeaderboard={vi.fn()}
         onWatchTable={onWatchTable}
         onClose={onClose}
@@ -105,21 +83,4 @@ describe('UserActionModal', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('triggers ignore command when clicking ignore button', () => {
-    const onClose = vi.fn()
-    render(
-      <UserActionModal
-        user={mockUser}
-        currentUsername="JaceHero"
-        tables={mockTables}
-        onWhisper={vi.fn()}
-        onViewLeaderboard={vi.fn()}
-        onWatchTable={vi.fn()}
-        onClose={onClose}
-      />,
-    )
-
-    fireEvent.click(screen.getByText('Ignorar / Silenciar Usuario'))
-    expect(onClose).toHaveBeenCalled()
-  })
 })

@@ -222,18 +222,6 @@ describe('filterTables logic', () => {
     expect(filterTables(MOCK_TABLES, fixed).length).toBeGreaterThan(0)
   })
 
-  it('LBY-4: hides tables owned by ignored users only when the toggle is on', () => {
-    const shown = filterTables(MOCK_TABLES, INITIAL_TABLE_FILTERS, ['bob'])
-    expect(shown.map((t) => t.tableId)).toEqual(['t-3', 't-1', 't-2'])
-
-    const hidden = filterTables(
-      MOCK_TABLES,
-      { ...INITIAL_TABLE_FILTERS, hideIgnored: true },
-      ['Bob'],
-    )
-    expect(hidden.map((t) => t.tableId)).toEqual(['t-3', 't-1'])
-  })
-
   it('LBY-4: splits tournaments into constructed vs limited like the desktop', () => {
     const base: TableView = {
       ...MOCK_TABLES[0],
@@ -264,7 +252,7 @@ describe('filterTables logic', () => {
     // In MOCK_TABLES, t-2 is Bob's Commander Pod (DUELING, no free seats, created at 2000).
     // Normally t-3 (free seat, created at 3000) or t-1 (free seat, created at 1000) comes before t-2 because t-2 has no free seats.
     // But with myUsername='Bob', t-2 should be pinned to the top!
-    const res = filterTables(MOCK_TABLES, INITIAL_TABLE_FILTERS, [], 'Bob')
+    const res = filterTables(MOCK_TABLES, INITIAL_TABLE_FILTERS, 'Bob')
     expect(res[0].tableId).toBe('t-2')
   })
 })
@@ -359,7 +347,6 @@ describe('TableFilterBar component', () => {
     expect(getByText('Privada')).not.toBeNull()
     expect(getByText('Solo privadas')).not.toBeNull()
     expect(getByText(/Solo no puntuadas/i)).not.toBeNull()
-    expect(getByText(/Ocultar ignorados/i)).not.toBeNull()
     expect(getByText(/Orden/i)).not.toBeNull()
   })
 

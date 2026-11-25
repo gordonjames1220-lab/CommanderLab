@@ -21,16 +21,12 @@ import { useTranslation, plural } from '../i18n'
 import { setState } from '../state/state'
 import LobbyHeader from './LobbyHeader'
 import { LobbyMobileNav } from './LobbySidebar'
-import FloatingChat from './FloatingChat'
 import TableCard from './TableCard'
 import ActiveTablesBar from './ActiveTablesBar'
-import './FloatingChat.css'
 import TournamentBracketModal from './TournamentBracketModal'
 import { useTableActions } from './useTableActions'
-import { useInviteLink } from './useInviteLink'
 import { useTournamentBracket } from './useTournamentBracket'
 import { extractLobbyUsers, getMyActiveTables, tableGroup, withTimeout, type LobbyTab, type TableGroup } from './lobbyUtils'
-import { getIgnoredUsers } from './ignoreList'
 import SettingsModal from '../settings/SettingsModal'
 import AboutModal from '../system/AboutModal'
 import HelpWikiModal from '../game/HelpWikiModal'
@@ -55,7 +51,6 @@ export default function LobbyScreen() {
   const spectateTournament = useStore((s) => s.spectateTournament)
   const error = useStore((s) => s.error)
   const events = useStore((s) => s.events)
-  const [unreadChat, setUnreadChat] = useState(0)
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const [activeTab, setActiveTab] = useState<LobbyTab>('tables')
   const [deckBuilderId, setDeckBuilderId] = useState<string | null>(null)
@@ -70,7 +65,6 @@ export default function LobbyScreen() {
   const { unseen: unseenNews, refresh: refreshNews } = useNewsBadge()
   const [profileTarget, setProfileTarget] = useState<string | null>(null)
   const [selectedUser, setSelectedUser] = useState<UsersView | null>(null)
-  const [chatPrefill, setChatPrefill] = useState<string>('')
   const [showDebug, setShowDebug] = useState(false)
   const [filters, setFilters] = useState<TableFilters>(() => {
     try {
@@ -78,12 +72,6 @@ export default function LobbyScreen() {
       return saved ? sanitizeTableFilters({ ...INITIAL_TABLE_FILTERS, ...JSON.parse(saved) }) : INITIAL_TABLE_FILTERS
     } catch { return INITIAL_TABLE_FILTERS }
   })
-  const [mobileChatOpen, setMobileChatOpen] = useState(() => {
-    try { return localStorage.getItem('floating_chat_open') === '1' } catch { return false }
-  })
-  useEffect(() => {
-    try { localStorage.setItem('floating_chat_open', mobileChatOpen ? '1' : '0') } catch {}
-  }, [mobileChatOpen])
   const [showSettings, setShowSettings] = useState(false)
   const [compactTables, setCompactTables] = useState(() => {
     try { return localStorage.getItem('tables_density') === 'compact' } catch { return false }
@@ -108,15 +96,6 @@ export default function LobbyScreen() {
     () => getMyActiveTables(tables, conn?.username, stagingTableId),
     [tables, conn?.username, stagingTableId],
   )
-  useInviteLink({
-    conn,
-    tables,
-    hasLobby: lobby !== null,
-    joinHuman: tableActions.joinHuman,
-    watchTable: tableActions.watchTable,
-    setNotice,
-  })
-
   // Al espectar una mesa de torneo el server responde SHOW_TOURNAMENT con el id
   // real del torneo (no resuelve ids de mesa en getTournament): mantén abierto el
   // cuadro con ese id. Idempotente: no reabre si el id ya es el del cuadro.
@@ -131,11 +110,10 @@ export default function LobbyScreen() {
     void bracket.openBracket(table, spectateTournament.tournamentId)
   }, [spectateTournament, tables, bracket.bracketTournamentId, bracket.openBracket])
 
-  const filteredTables = useMemo(() => {
-    let ignored: string[] = []
-    try { ignored = getIgnoredUsers() } catch { ignored = [] }
-    return filterTables(tables, filters, ignored, conn?.username, stagingTableId)
-  }, [tables, filters, conn?.username, stagingTableId, selectedUser])
+  const filteredTables = useMemo(
+    () => filterTables(tables, filters, conn?.username, stagingTableId),
+    [tables, filters, conn?.username, stagingTableId],
+  )
 
   const tableGroups = useMemo(() => {
     const order: TableGroup[] = ['waiting', 'playing', 'finished']
@@ -196,7 +174,7 @@ export default function LobbyScreen() {
       />
       {notice && <div className="notice panel lobby-notice-banner">{notice}</div>}
 
-      {/* Single-column main area: nav lives in the topstrip, chat is floating */}
+      {/* Single-column main area: nav lives in the topstrip */}
       <div className="lobby-columns lobby-columns-single">
 
         {/* CENTER: Main tab content */}
@@ -378,28 +356,9 @@ export default function LobbyScreen() {
           </div>
         </main>
 
-        <FloatingChat
-          users={users}
-          chatPrefill={chatPrefill}
-          onPrefillUsed={() => setChatPrefill('')}
-          unreadChat={unreadChat}
-          onMessageRead={() => setUnreadChat(0)}
-          onSelectUser={setSelectedUser}
-          onOpenRanking={() => {
-            setMobileChatOpen(false)
-            changeTab('ranking')
-          }}
-          open={mobileChatOpen}
-          onOpenChange={setMobileChatOpen}
-        />
-
         <LobbyMobileNav
           activeTab={activeTab}
           onTabChange={changeTab}
-          mobileChatOpen={mobileChatOpen}
-          onToggleChat={() => setMobileChatOpen((v) => !v)}
-          onCloseChat={() => setMobileChatOpen(false)}
-          unreadChat={unreadChat}
         />
       </div>
 
@@ -458,10 +417,6 @@ export default function LobbyScreen() {
           user={selectedUser}
           currentUsername={conn?.username ?? ''}
           tables={tables}
-          onWhisper={(username) => {
-            setMobileChatOpen(true)
-            setChatPrefill(`/w ${username} `)
-          }}
           onViewLeaderboard={openProfile}
           onWatchTable={async (tableId) => {
             setState({ error: null })

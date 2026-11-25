@@ -75,29 +75,22 @@ export default function LobbySidebar({
 interface MobileNavProps {
   activeTab: LobbyTab
   onTabChange: (tab: LobbyTab) => void
-  mobileChatOpen: boolean
-  onToggleChat: () => void
-  onCloseChat: () => void
-  unreadChat: number
 }
 
 export function LobbyMobileNav({
-  activeTab, onTabChange, mobileChatOpen, onToggleChat, onCloseChat, unreadChat,
+  activeTab, onTabChange,
 }: MobileNavProps) {
   const { t } = useTranslation()
   return (
     <nav className="lobby-mobile-bottom-nav" aria-label={t('lobby', 'nav_aria_mobile')}>
-      <button type="button" className={`mobile-nav-btn ${activeTab === 'tables' ? 'active' : ''}`} onClick={() => { onTabChange('tables'); onCloseChat() }}>
+      <button type="button" className={`mobile-nav-btn ${activeTab === 'tables' ? 'active' : ''}`} onClick={() => onTabChange('tables')}>
         <span className="mobile-nav-icon"><Icon name="swords" size={16} /></span><span>{t('lobby.nav_tables')}</span>
       </button>
-      <button type="button" className={`mobile-nav-btn ${activeTab === 'decks' ? 'active' : ''}`} onClick={() => { onTabChange('decks'); onCloseChat() }}>
+      <button type="button" className={`mobile-nav-btn ${activeTab === 'decks' ? 'active' : ''}`} onClick={() => onTabChange('decks')}>
         <span className="mobile-nav-icon"><Icon name="layers" size={16} /></span><span>{t('lobby.nav_decks')}</span>
       </button>
-      <button type="button" className={`mobile-nav-btn ${activeTab === 'matches' ? 'active' : ''}`} onClick={() => { onTabChange('matches'); onCloseChat() }}>
+      <button type="button" className={`mobile-nav-btn ${activeTab === 'matches' ? 'active' : ''}`} onClick={() => onTabChange('matches')}>
         <span className="mobile-nav-icon"><Icon name="scrollText" size={16} /></span><span>{t('lobby.nav_history')}</span>
-      </button>
-      <button type="button" className={`mobile-nav-btn ${mobileChatOpen ? 'active' : ''}`} onClick={onToggleChat}>
-        <span className="mobile-nav-icon"><Icon name="chat" size={16} /></span><span>{t('game', 'tab_chat')}{unreadChat > 0 ? ` (${unreadChat})` : ''}</span>
       </button>
     </nav>
   )

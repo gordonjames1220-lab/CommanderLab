@@ -7,12 +7,11 @@ import { useGame } from '../state/store'
 import { useTranslation } from '../i18n'
 import type { PlayerView } from '../net/types'
 import ActionFeed from './ActionFeed'
-import GameChat from './GameChat'
 import GameMenu from './GameMenu'
 import { PhaseName } from './PhaseBar'
 import './MobileSpectator.css'
 
-type Pane = 'stack' | 'log' | 'chat'
+type Pane = 'stack' | 'log'
 
 function pileSize(pile: unknown): number {
   return pile && typeof pile === 'object' ? Object.keys(pile).length : 0
@@ -86,7 +85,6 @@ export default function MobileSpectator({ onFullBoard }: { onFullBoard: () => vo
         items={[
           { id: 'stack', label: `${t('game', 'stack')} (${stack.length})`, testId: 'mspec-tab-stack' },
           { id: 'log', label: t('game', 'tab_log'), testId: 'mspec-tab-log' },
-          { id: 'chat', label: t('game', 'tab_chat'), testId: 'mspec-tab-chat' },
         ]}
       />
 
@@ -104,10 +102,8 @@ export default function MobileSpectator({ onFullBoard }: { onFullBoard: () => vo
               ))}
             </ol>
           )
-        ) : pane === 'log' ? (
-          <ActionFeed />
         ) : (
-          <GameChat />
+          <ActionFeed />
         )}
       </div>
     </div>

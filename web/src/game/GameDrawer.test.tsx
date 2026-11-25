@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import GameDrawer, { DrawerToggles, type DrawerTab } from './GameDrawer'
 import { setState } from '../state/store'
@@ -19,8 +19,6 @@ function Harness({ commanders = false, mechanics = false, stackCount = 0 }: { co
     </>
   )
 }
-
-const chat = (id: number, text = 'hola') => ({ id, time: 0, from: 'Bob', text, channel: 'chat' as const })
 
 describe('GameDrawer', () => {
   beforeEach(() => {
@@ -44,8 +42,8 @@ describe('GameDrawer', () => {
   it('cambia de pestaña sin cerrar y el botón de cierre lo oculta', () => {
     const { getByTestId, queryByTestId, getByRole } = render(<Harness />)
     fireEvent.click(getByTestId('drawer-tab-log'))
-    fireEvent.click(getByTestId('drawer-tab-chat'))
-    expect(getByTestId('game-drawer').getAttribute('data-tab')).toBe('chat')
+    fireEvent.click(getByTestId('drawer-tab-tracker'))
+    expect(getByTestId('game-drawer').getAttribute('data-tab')).toBe('tracker')
     fireEvent.click(getByRole('button', { name: /close|cerrar/i }))
     expect(queryByTestId('game-drawer')).toBeNull()
   })
@@ -75,20 +73,4 @@ describe('GameDrawer', () => {
     expect(getByTestId('drawer-tab-mechanics').querySelector('.active-mechanics')).not.toBeNull()
   })
 
-  it('cuenta los mensajes de chat no leídos y los limpia al abrir el chat', () => {
-    const { getByTestId, queryByTestId } = render(<Harness />)
-    expect(queryByTestId('chat-unread')).toBeNull()
-    act(() => setState({ log: [chat(1), chat(2)] }))
-    expect(getByTestId('chat-unread').textContent).toBe('2')
-    fireEvent.click(getByTestId('drawer-tab-chat'))
-    expect(queryByTestId('chat-unread')).toBeNull()
-    act(() => setState({ log: [chat(1), chat(2), chat(3)] }))
-    expect(queryByTestId('chat-unread')).toBeNull()
-  })
-
-  it('las líneas del sistema no cuentan como chat no leído', () => {
-    const { queryByTestId } = render(<Harness />)
-    act(() => setState({ log: [{ id: 1, time: 0, from: 'partida', text: 'Turno 3', channel: 'game' as const }] }))
-    expect(queryByTestId('chat-unread')).toBeNull()
-  })
 })

@@ -20,7 +20,7 @@ test.describe('Feed unificado con diseño carta', () => {
       await dismissInfoWindows(page)
 
       const feed = page.locator('.action-feed-list')
-      await expect(page.getByTestId('drawer-tab-chat')).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByTestId('drawer-tab-log')).toBeVisible({ timeout: 30_000 })
 
       const lines = [
         'feedp1 draws seven cards',
@@ -29,14 +29,17 @@ test.describe('Feed unificado con diseño carta', () => {
         'Waiting for feedp1',
         'simx chooses that feedp1 take the first turn',
       ]
-      for (const line of lines) {
-        await openDrawerTab(page, 'chat')
-        const chatInput = page.locator('.game-chat-input input')
-        await expect(chatInput).toBeVisible({ timeout: 10_000 })
-        await chatInput.fill(line)
-        await chatInput.press('Enter')
-        await openDrawerTab(page, 'log')
-      }
+      await openDrawerTab(page, 'log')
+      await page.evaluate((entries) => {
+        const store = (globalThis as unknown as { __mageStore: { getState: () => { log: unknown[] }; setState: (s: unknown) => void } }).__mageStore
+        const now = Date.now()
+        store.setState({
+          log: [
+            ...store.getState().log,
+            ...entries.map((text, i) => ({ id: 9000 + i, time: now + i, text, channel: 'game' })),
+          ],
+        })
+      }, lines)
 
       await expect(feed).toBeVisible({ timeout: 15_000 })
 

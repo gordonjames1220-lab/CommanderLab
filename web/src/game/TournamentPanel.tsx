@@ -8,9 +8,7 @@ import { useStore } from '../state/store'
 import { getState, setState } from '../state/state'
 import type { TournamentView } from '../net/types'
 import { isConstructStalled } from '../state/events/draft'
-import { enterTournamentChat, exitTournamentChat } from '../state/actions'
 import { stateLabel } from '../lobby/lobbyUtils'
-import ChatBox from '../lobby/ChatBox'
 import TournamentRounds from '../lobby/TournamentRounds'
 import TournamentStandings from '../lobby/TournamentStandings'
 import TournamentYourMatch from '../lobby/TournamentYourMatch'
@@ -24,23 +22,12 @@ import { plural, useTranslation } from '../i18n'
 import { confirmDialog } from '../ui/confirmDialog'
 import { useEscape } from '../ui/useEscape'
 import { clampDragPos, useDraggablePos } from '../ui/useDraggablePos'
-import { useTournamentChatUnread } from './tournamentChatUnread'
 import './TournamentPanel.css'
 
 const MINI_POS_KEY = 'tournament_mini_pos'
 const DRAG_THRESHOLD = 6
 
-type PanelTab = 'standings' | 'rounds' | 'chat'
-
-function UnreadBadge({ count, className, testId }: { count: number; className: string; testId: string }) {
-  const { t } = useTranslation()
-  if (count <= 0) return null
-  return (
-    <span className={className} role="img" aria-label={t('game', 'trn_g_chat_unread', { count })} data-testid={testId}>
-      {count > 9 ? '9+' : count}
-    </span>
-  )
-}
+type PanelTab = 'standings' | 'rounds'
 
 interface DragState {
   startX: number
@@ -50,10 +37,9 @@ interface DragState {
   moved: boolean
 }
 
-function MiniPill({ view, viewer, unread, pillRef, pos, dragging, onPointerDown, onPointerMove, onEnd, onClick }: {
+function MiniPill({ view, viewer, pillRef, pos, dragging, onPointerDown, onPointerMove, onEnd, onClick }: {
   view: TournamentView
   viewer: string | undefined
-  unread: number
   pillRef: React.RefObject<HTMLButtonElement | null>
   pos: { left: number; top: number } | null
   dragging: boolean
@@ -108,7 +94,6 @@ function MiniPill({ view, viewer, unread, pillRef, pos, dragging, onPointerDown,
     >
       <Icon name="trophy" size={13} />
       {content}
-      <UnreadBadge count={unread} className="tournament-unread-badge" testId="tournament-mini-unread" />
       <span className="tournament-mini-expand">{t('game', 'tournament_view_bracket')}</span>
     </button>
   )
@@ -118,7 +103,6 @@ export default function TournamentPanel() {
   const { t } = useTranslation()
   const idBase = useId().replace(/:/g, '')
   const tournament = useStore((s) => s.tournament)
-  const tournamentChatId = useStore((s) => s.tournamentChatId)
   const draftOverAt = useStore((s) => s.draftOverAt)
   const hasConstruct = useStore((s) => s.construct != null)
   const viewer = useStore((s) => s.conn?.username)
@@ -136,7 +120,6 @@ export default function TournamentPanel() {
   const suppressClickRef = useRef(false)
   const [miniPos, setMiniPos] = useDraggablePos(MINI_POS_KEY, () => miniRef.current, 320, 36)
   const [dragging, setDragging] = useState(false)
-  const unread = useTournamentChatUnread(tournamentChatId, viewer, expanded && tab === 'chat')
   const view = tournament?.view ?? null
   const tid = tournament?.tournamentId ?? null
   const idPrefix = `trn-panel-${idBase}`
@@ -190,13 +173,6 @@ export default function TournamentPanel() {
   useEffect(() => {
     if (view) setUpdatedAt(Date.now())
   }, [view])
-
-  useEffect(() => {
-    const id = tournament?.tournamentId
-    if (!id) return
-    void enterTournamentChat(id)
-    return () => exitTournamentChat()
-  }, [tournament?.tournamentId])
 
   useEffect(() => {
     const id = tournament?.tournamentId
@@ -269,7 +245,6 @@ export default function TournamentPanel() {
       <MiniPill
         view={view}
         viewer={viewer}
-        unread={unread}
         pillRef={miniRef}
         pos={miniPos}
         dragging={dragging}
@@ -311,12 +286,6 @@ export default function TournamentPanel() {
   const tabs = [
     { id: 'standings' as const, label: t('lobby', 'standings_title'), testId: 'tournament-panel-tab-standings' },
     { id: 'rounds' as const, label: t('lobby', 'trn_b_rounds_label'), testId: 'tournament-panel-tab-rounds' },
-    {
-      id: 'chat' as const,
-      label: t('game', 'trn_f_tab_chat'),
-      testId: 'tournament-panel-tab-chat',
-      badge: <UnreadBadge count={unread} className="tournament-unread-badge" testId="tournament-panel-tab-chat-unread" />,
-    },
   ]
 
   return (
@@ -384,11 +353,6 @@ export default function TournamentPanel() {
             onWatchMatch={(id) => void handleWatchMatch(id)}
             watchingMatchId={watchingMatchId}
           />
-        )}
-        {tab === 'chat' && tournamentChatId && (
-          <div className="tournament-panel-chat" data-testid="tournament-panel-chat">
-            <ChatBox chatIdOverride={tournamentChatId} />
-          </div>
         )}
       </div>
       <footer className="tournament-panel-footer">

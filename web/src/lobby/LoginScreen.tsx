@@ -97,7 +97,6 @@ export default function LoginScreen() {
   const [showAbout, setShowAbout] = useState(false)
   const { unseen: unseenNews, refresh: refreshNews } = useNewsBadge()
   const [preset, setPreset] = useState<ServerPreset>(() => presetOf(BAKED_SERVER_HOST))
-  const pendingDeepLink = useStore((s) => s.pendingDeepLink)
   const wrapRef = useRef<HTMLDivElement>(null)
   const avatarRef = useRef<HTMLDivElement>(null)
   const submitRef = useRef<HTMLButtonElement>(null)
@@ -285,12 +284,6 @@ export default function LoginScreen() {
             <p className="subtitle">{t('login.subtitle')}</p>
           </div>
   
-          {pendingDeepLink && (
-            <div className="login-invite-banner" data-testid="login-invite-banner">
-              <span className="invite-icon"><Icon name="send" size={14} /></span>
-              <span>{t('lobby', 'invite_login_hint')}</span>
-            </div>
-          )}
   
           {/* Server Preset Selector */}
           <div className="login-presets-container">

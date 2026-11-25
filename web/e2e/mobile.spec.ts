@@ -52,8 +52,8 @@ test.describe('narrow screens @lobby', () => {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
       expect(overflow).toBe(true)
 
-      await page.getByTestId('mspec-tab-chat').click()
-      await expect(page.getByTestId('mspec-pane-chat')).toBeVisible()
+      await page.getByTestId('mspec-tab-stack').click()
+      await expect(page.getByTestId('mspec-pane-stack')).toBeVisible()
 
       await page.getByTestId('mspec-full').click()
       await expect(page.getByTestId('mobile-spectator')).toHaveCount(0)

@@ -243,4 +243,4 @@ count. The count is the number of messages after the last one you saw, not a dif
 - Why: the tab gave no sign that someone had written, so a question from an opponent went unseen for a
   whole game. The client keeps only the last 300 chat messages of all chats together, so a count built on
   the list's length freezes once the list is full.
-- Guard: `e2e/tournament.spec.ts` · `src/game/TournamentPanel.test.tsx` · `src/game/tournamentChatUnread.test.ts`
+- Guard: none yet

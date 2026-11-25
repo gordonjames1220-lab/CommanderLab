@@ -37,7 +37,7 @@ the colour of their avatar on the board (`seatColorVar`). There is no green "you
 - Why: the log tagged the own player green and every opponent red, the same red as damage, while the
   board, the commander matrix and the mechanics already used seat colours; the chat drew every sender
   in the same blue. Four players could not be told apart in the log or the chat (review of 2026-10-27).
-- Guard: `src/game/ActionFeedCard.test.tsx` · `src/game/GameChat.test.tsx`
+- Guard: `src/game/ActionFeedCard.test.tsx`
 
 ### PNL-3 · A log event is one row that says it once
 In the visual log each event is one compact row: an icon for the kind of event in a small tinted
@@ -61,7 +61,7 @@ send button and the quick reactions are unchanged.
 
 - Why: every message was one line with every sender in the same blue, so the own messages and the
   speakers could not be told apart (review of 2026-10-27).
-- Guard: `src/game/GameChat.test.tsx`
+- Guard: none yet
 
 ### PNL-5 · The deck tracker knows every card of the list, seen or not
 The tracker resolves the mana cost, mana value, types and colours of every card in the deck list,

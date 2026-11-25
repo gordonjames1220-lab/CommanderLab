@@ -9,9 +9,8 @@ import { t as tStatic, translateError } from '../i18n'
 import { AI_OPPONENT_DECK, type Deck } from './decks'
 import { normalizeSeatType } from './CreateTable/constants'
 import { tournamentJoinNeedsDeck } from './CreateTable/tableKind'
-import { isUserIgnored } from './ignoreList'
 import { prepareDeckForXMage } from '../decks/deckNormalize'
-import { isDirectTournamentJoin, tableOwnerName, withTimeout } from './lobbyUtils'
+import { isDirectTournamentJoin, withTimeout } from './lobbyUtils'
 
 export function useTableActions(conn: ConnectionInfo | null) {
   const [joiningTable, setJoiningTable] = useState<TableView | null>(null)
@@ -19,16 +18,9 @@ export function useTableActions(conn: ConnectionInfo | null) {
   const [busyTable, setBusyTable] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
-  const ignoredOwnerNotice = (t: TableView): string | null => {
-    const owner = tableOwnerName(t)
-    return owner && isUserIgnored(owner)
-      ? tStatic('lobby', 'join_ignored_owner', { name: owner })
-      : null
-  }
-
   const joinHuman = (t: TableView, presetPassword?: string) => {
     setState({ error: null })
-    setNotice(ignoredOwnerNotice(t))
+    setNotice(null)
     setJoinPassword(presetPassword)
     const seat = (t.seats ?? []).find((s) => !s.playerName && (!s.playerType || s.playerType === 'HUMAN'))
     if (!seat) {
@@ -116,7 +108,7 @@ export function useTableActions(conn: ConnectionInfo | null) {
   const joinAi = async (t: TableView) => {
     setBusyTable(t.tableId)
     setState({ error: null })
-    setNotice(ignoredOwnerNotice(t))
+    setNotice(null)
     const seat = t.seats.find((s) => !s.playerName && s.playerType && /COMPUTER|AI/i.test(s.playerType))
     if (!seat?.playerType) {
       setState({ error: translateError(tStatic('errors','table_no_seats')) })
@@ -196,7 +188,7 @@ export function useTableActions(conn: ConnectionInfo | null) {
   const watchTable = async (t: TableView) => {
     setBusyTable(t.tableId)
     setState({ error: null })
-    setNotice(ignoredOwnerNotice(t))
+    setNotice(null)
     try {
       const res = await withTimeout(cmds.watchTable(t.tableId), 15000, 'watchTable')
       if (res.ok) {

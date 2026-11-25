@@ -8,7 +8,7 @@ import Checkbox from '../ui/Checkbox'
 import type { TableView } from '../net/types'
 import Icon from '../ui/Icon'
 import { useTranslation } from '../i18n'
-import { isMyTable, tableOwnerName } from './lobbyUtils'
+import { isMyTable } from './lobbyUtils'
 import { knownDeckType, type FormatFamily } from './formatFamily'
 import './TableFilterBar.css'
 
@@ -25,7 +25,6 @@ export interface TableFilters {
   unratedOnly: boolean
   spectatorsOnly: boolean
   aiSeatsOnly: boolean
-  hideIgnored: boolean
   sort: 'desktop' | 'newest' | 'oldest'
 }
 
@@ -42,7 +41,6 @@ export const INITIAL_TABLE_FILTERS: TableFilters = {
   unratedOnly: false,
   spectatorsOnly: false,
   aiSeatsOnly: false,
-  hideIgnored: false,
   sort: 'desktop',
 }
 
@@ -126,11 +124,9 @@ export function dropdownFormats(deckTypes: string[]): string[] {
 export function filterTables(
   tables: TableView[],
   filters: TableFilters,
-  ignored: string[] = [],
   myUsername?: string,
   stagingTableId?: string | null,
 ): TableView[] {
-  const ignoredSet = new Set(ignored.map((u) => u.toLowerCase()))
   const list = tables.filter((t) => {
     // 1. Search Query (matches name, controller, formats, seats)
     if (filters.searchQuery.trim()) {
@@ -179,7 +175,6 @@ export function filterTables(
     if (filters.ratedOnly && !t.rated) return false
     if (filters.unratedOnly && t.rated) return false
     if (filters.spectatorsOnly && !t.spectatorsAllowed) return false
-    if (filters.hideIgnored && ignoredSet.has(tableOwnerName(t).toLowerCase())) return false
     if (filters.aiSeatsOnly) {
       const hasAiSeat =
         (t.tableState === 'WAITING' || t.tableState === 'READY_TO_START') &&
@@ -220,7 +215,6 @@ export function countActiveFilters(filters: TableFilters): number {
   if (filters.unratedOnly) c++
   if (filters.spectatorsOnly) c++
   if (filters.aiSeatsOnly) c++
-  if (filters.hideIgnored) c++
   if (filters.sort !== 'desktop') c++
   return c
 }
@@ -485,14 +479,6 @@ export default function TableFilterBar({ tables, filters, onChange, onReset, cla
                 onChange={(next) => onChange({ ...filters, aiSeatsOnly: next })}
                 icon="bot"
                 label={t('lobby', 'ai')}
-              />
-
-              <Checkbox
-               
-                checked={filters.hideIgnored}
-                onChange={(next) => onChange({ ...filters, hideIgnored: next })}
-                icon="ban"
-                label={t('lobby', 'filter_hide_ignored')}
               />
             </div>
           </div>

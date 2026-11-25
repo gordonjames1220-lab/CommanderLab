@@ -443,12 +443,9 @@ test.describe('Decks Gallery', () => {
       })
       expect(overlapFound).toBeNull()
 
-      // Open DeckBuilder and verify the floating chat panel can stay visible
-      // alongside it (content reserves its space, buttons stay clickable)
+      // Open DeckBuilder and verify its done button works cleanly
       await page.locator('.deck-box-create').click()
       await expect(page.locator('.deck-builder')).toBeVisible({ timeout: 8000 })
-      await page.locator('.floating-chat-fab').click()
-      await expect(page.locator('.lobby-aside')).toBeVisible()
 
       // Verify done button works cleanly
       await page.locator('[data-testid="builder-done"]').click()

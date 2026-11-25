@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { useGame, useSettings, useStore } from '../state/store'
+import { useGame, useSettings } from '../state/store'
 import { useTranslation } from '../i18n'
 import IconButton from '../ui/IconButton'
 import CloseButton from '../ui/CloseButton'
 import type { IconName } from '../ui/Icon'
 import ActionFeed from './ActionFeed'
-import GameChat, { isGameChatEntry } from './GameChat'
 import DeckTrackerPanel from './DeckTrackerPanel'
 import MechanicsTray from './MechanicsTray'
 import MechanicsOverview from './MechanicsOverview'
@@ -15,7 +14,7 @@ import CommanderSeatMatrix from './CommanderSeatMatrix'
 import { DrawerHeadSlotContext } from './drawerHeadSlot'
 import './GameDrawer.css'
 
-export type DrawerTab = 'stack' | 'log' | 'chat' | 'tracker' | 'commander' | 'mechanics'
+export type DrawerTab = 'stack' | 'log' | 'tracker' | 'commander' | 'mechanics'
 
 interface DrawerTabDef {
   id: DrawerTab
@@ -26,18 +25,8 @@ interface DrawerTabDef {
   hidden?: boolean
 }
 
-function useChatUnread(chatOpen: boolean): number {
-  const total = useStore((s) => s.log.reduce((n, e) => n + (isGameChatEntry(e) ? 1 : 0), 0))
-  const [seen, setSeen] = useState(total)
-  useEffect(() => {
-    if (chatOpen || total < seen) setSeen(total)
-  }, [chatOpen, total, seen])
-  return chatOpen ? 0 : Math.max(0, total - seen)
-}
-
-export function useDrawerTabs(active: DrawerTab | null, stackCount: number, hasCommanders: boolean, hasActiveMechanics: boolean, mechanicsCount?: number): DrawerTabDef[] {
+export function useDrawerTabs(_active: DrawerTab | null, stackCount: number, hasCommanders: boolean, hasActiveMechanics: boolean, mechanicsCount?: number): DrawerTabDef[] {
   const { t } = useTranslation()
-  const unread = useChatUnread(active === 'chat')
   return [
     {
       id: 'stack',
@@ -47,13 +36,6 @@ export function useDrawerTabs(active: DrawerTab | null, stackCount: number, hasC
       badge: stackCount > 0 && <span className="right-tab-badge active-stack" data-testid="stack-count">{stackCount}</span>,
     },
     { id: 'log', icon: 'history', label: t('game', 'tab_log'), title: t('game', 'tab_log') },
-    {
-      id: 'chat',
-      icon: 'chat',
-      label: t('game', 'tab_chat'),
-      title: t('game', 'tab_chat'),
-      badge: unread > 0 && <span className="right-tab-badge" data-testid="chat-unread">{unread > 9 ? '9+' : unread}</span>,
-    },
     { id: 'tracker', icon: 'layers', label: t('game', 'tab_tracker'), title: t('game', 'tab_tracker') },
     { id: 'commander', icon: 'crown', label: t('game', 'tab_commander'), title: t('game', 'commander_damage'), hidden: !hasCommanders },
     {
@@ -110,8 +92,6 @@ export function DrawerBody({ tab, stack = null }: { tab: DrawerTab; stack?: Reac
         stack
       ) : tab === 'log' ? (
         <ActionFeed />
-      ) : tab === 'chat' ? (
-        <GameChat />
       ) : tab === 'tracker' ? (
         <DeckTrackerPanel />
       ) : tab === 'commander' ? (
@@ -133,7 +113,6 @@ export default function GameDrawer({ tab, stackCount, stack, onClose }: { tab: D
   const titles: Record<DrawerTab, string> = {
     stack: `${t('game', 'stack')} (${stackCount})`,
     log: t('game', 'tab_log'),
-    chat: t('game', 'tab_chat'),
     tracker: t('game', 'tab_tracker'),
     commander: t('game', 'commander_damage'),
     mechanics: t('game', 'tab_mechanics'),

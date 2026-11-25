@@ -39,7 +39,6 @@ describe('SidePanel header', () => {
     const tabs = [...container.querySelectorAll<HTMLElement>('.side-panel-tabs [role="tab"]')]
     expect(tabs.map((el) => el.getAttribute('data-testid'))).toEqual([
       'side-panel-tab-log',
-      'side-panel-tab-chat',
       'side-panel-tab-tracker',
       'side-panel-tab-mechanics',
     ])
@@ -80,7 +79,7 @@ describe('SidePanel header', () => {
   it('PNL-1: the arrow keys move to the neighbouring tab', () => {
     const { getByTestId, onTabChange } = renderPanel({ tab: 'log' })
     fireEvent.keyDown(getByTestId('side-panel-tab-log'), { key: 'ArrowRight' })
-    expect(onTabChange).toHaveBeenLastCalledWith('chat')
+    expect(onTabChange).toHaveBeenLastCalledWith('tracker')
     fireEvent.keyDown(getByTestId('side-panel-tab-log'), { key: 'ArrowLeft' })
     expect(onTabChange).toHaveBeenLastCalledWith('mechanics')
   })
@@ -95,9 +94,9 @@ describe('SidePanel header', () => {
   })
 
   it('PNL-1: the title bar names the active tab in a heading and keeps the head slot', () => {
-    const { container, getByTestId } = renderPanel({ tab: 'chat' })
+    const { container, getByTestId } = renderPanel({ tab: 'tracker' })
     const heading = container.querySelector('.side-panel-title h2')
-    expect(heading?.textContent).toBe(getByTestId('side-panel-tab-chat').getAttribute('title'))
+    expect(heading?.textContent).toBe(getByTestId('side-panel-tab-tracker').getAttribute('title'))
     expect(container.querySelector('.side-panel-title [data-testid="game-drawer-head-actions"]')).not.toBeNull()
   })
 })

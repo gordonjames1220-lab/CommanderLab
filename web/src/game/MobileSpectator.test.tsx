@@ -8,7 +8,6 @@ import MobileSpectator from './MobileSpectator'
 
 vi.mock('./GameMenu', () => ({ default: () => <div data-testid="game-menu-stub" /> }))
 vi.mock('./ActionFeed', () => ({ default: () => <div data-testid="feed-stub" /> }))
-vi.mock('./GameChat', () => ({ default: () => <div data-testid="chat-stub" /> }))
 
 beforeEach(() => {
   setLanguage('en')
@@ -31,11 +30,9 @@ describe('MobileSpectator', () => {
     }
   })
 
-  it('switches between the feed, the stack and the chat', () => {
+  it('switches between the feed and the stack', () => {
     render(<MobileSpectator onFullBoard={() => {}} />)
     expect(screen.getByTestId('feed-stub')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('mspec-tab-chat'))
-    expect(screen.getByTestId('chat-stub')).toBeTruthy()
     fireEvent.click(screen.getByTestId('mspec-tab-stack'))
     expect(screen.getByTestId('mspec-pane-stack')).toBeTruthy()
   })

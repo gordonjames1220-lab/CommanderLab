@@ -335,16 +335,10 @@ test('PNL-1: the side panel close button stays inside the panel at 1440 and 1280
     await showGame(page, richCommanderGame(), V2)
     await expect(page.getByTestId('arena-board')).toBeVisible({ timeout: 10_000 })
     await page.getByTestId('drawer-tab-mechanics').click()
-    await page.evaluate(() => {
-      const store = (globalThis as unknown as { __mageStore: { getState: () => { log: unknown[] }; setState: (s: unknown) => void } }).__mageStore
-      const chat = ['gl hf!', 'that Rhystic Study is a problem'].map((text, i) => ({ id: 900 + i, time: Date.now(), text, from: 'Mira', channel: 'chat' }))
-      store.setState({ log: [...store.getState().log, ...chat] })
-    })
     const panel = page.getByTestId('side-panel')
     await expect(panel).toHaveAttribute('data-tab', 'mechanics')
-    await expect(panel.getByRole('tab')).toHaveCount(5)
+    await expect(panel.getByRole('tab')).toHaveCount(4)
     await expect(panel.getByTestId('mechanics-count')).toBeVisible()
-    await expect(panel.getByTestId('chat-unread')).toBeVisible()
     await page.waitForTimeout(400)
     const close = panel.locator('.side-panel-head button:not([role="tab"])').last()
     const panelBox = await panel.boundingBox()

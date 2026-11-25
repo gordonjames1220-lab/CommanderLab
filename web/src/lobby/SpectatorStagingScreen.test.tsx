@@ -26,11 +26,6 @@ afterEach(() => {
   setState({ conn: null, stagingTableId: null, stagingIsTournament: false, lobby: null, phase: 'idle', chatMessages: [] })
 })
 
-vi.mock('./ChatBox', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./ChatBox')>()),
-  default: () => <div data-testid="chat-box-stub">Chat Stub</div>,
-}))
-
 const MOCK_DUEL_TABLE: TableView = {
   tableId: 'table-duel-1',
   tableName: "Alice's Showdown",
