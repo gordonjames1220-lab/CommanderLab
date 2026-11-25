@@ -109,7 +109,7 @@ jobs:
       # The binary is cached per version; the advisory database is still fetched fresh by `cargo audit`.
       - name: Cache the cargo-audit binary
         id: cargo-audit-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/cargo-audit
           key: cargo-audit-${{ runner.os }}-${{ env.CARGO_AUDIT_VERSION }}
@@ -202,7 +202,7 @@ jobs:
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Cache Playwright browsers
         id: pw-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
@@ -263,7 +263,7 @@ jobs:
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Cache Playwright browsers
         id: pw-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
@@ -315,7 +315,7 @@ jobs:
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Cache Playwright browsers
         id: pw-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.pw.outputs.version }}
@@ -379,12 +379,12 @@ jobs:
           fetch-depth: 1
         id: fork
       - name: Cache XMage server card DB (avoid full cold scan)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: local-server/db
           key: xmage-db-${{ steps.fork.outputs.commit }}
       - name: Cache XMage proxy card DB (avoid proxy cold scan)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: Mage.Proxy/db
           key: xmage-proxy-db-${{ steps.fork.outputs.commit }}
