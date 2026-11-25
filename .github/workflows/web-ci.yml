@@ -174,7 +174,7 @@ jobs:
         run: node scripts/test.mjs java
       - name: Upload surefire reports on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mage-proxy-surefire
           path: Mage.Proxy/target/surefire-reports/**
@@ -227,7 +227,7 @@ jobs:
         run: npx playwright test --shard=${{ matrix.shard }}/6 --grep-invert @timing
       - name: Upload fake-e2e results on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mage-fake-e2e-results-shard-${{ matrix.shard }}
           path: |
@@ -288,7 +288,7 @@ jobs:
         run: npx playwright test --shard=${{ matrix.shard }}/2 --grep-invert @timing
       - name: Upload heavy-e2e results on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mage-fake-heavy-e2e-results-shard-${{ matrix.shard }}
           path: |
@@ -338,7 +338,7 @@ jobs:
         run: npx playwright test --grep @timing
       - name: Upload timing e2e results on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mage-timing-e2e-results
           path: |
@@ -417,7 +417,7 @@ jobs:
         run: node scripts/dev.mjs stop
       - name: Upload integration logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mage-proxy-integration-logs
           path: |

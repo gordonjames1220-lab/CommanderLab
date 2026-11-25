@@ -165,7 +165,7 @@ jobs:
           ls /tmp/layout/proxy/mage-proxy-*.jar
           test -x /tmp/layout/jre/bin/java || test -f /tmp/layout/jre/bin/java.exe
       - name: Upload modules
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nexus-modules-${{ matrix.tag }}
           path: |
@@ -243,7 +243,7 @@ jobs:
             tar -czf "nexus-proxy-xdhs-$t.tar.gz" -C staging-xdhs .
           done
           ls -la nexus-proxy-xdhs-*.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nexus-modules-xdhs
           path: nexus-proxy-xdhs-*.tar.gz
