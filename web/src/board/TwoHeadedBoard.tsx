@@ -1,16 +1,37 @@
 import { useMemo } from 'react'
-import type { PlayerView } from '../net/types'
+import type { GameView, PlayerView } from '../net/types'
 import OpponentZone from './OpponentZone'
 import PlayerZone from './PlayerZone'
 import BoardShell, { BoardColDivider, BoardDivider } from './BoardShell'
 import { useBoardPresenter, useBoardPlayers } from './useBoardPresenter'
-import { useSeatStates, useSwitchedHand, type BoardProps } from './boardShared'
+import { isPlayerOut, useSeatStates, useSwitchedHand, type BoardProps } from './boardShared'
 import { EMPTY_TARGET_ZONES } from './targetZones'
 import DefeatedSeat from './DefeatedSeat'
 import { opponentRevealedCards } from './revealedCards'
+import { useTranslation } from '../i18n'
 import './TwoHeadedBoard.css'
 
 export type { BoardProps as TwoHeadedBoardProps }
+
+type GameWithPriorityId = GameView & { priorityPlayerId?: string | null }
+
+function resolveActivePlayerId(game: GameView | null): string | null {
+  if (!game) return null
+  if (game.activePlayerId) return game.activePlayerId
+  return game.players?.find((p) => p.isActive)?.playerId ?? null
+}
+
+function resolvePriorityPlayerId(game: GameView | null): string | null {
+  if (!game) return null
+  const explicit = (game as GameWithPriorityId).priorityPlayerId
+  if (explicit) return explicit
+  const byFlag = game.players?.find((p) => p.hasPriority)?.playerId
+  if (byFlag) return byFlag
+  if (game.priorityPlayerName) {
+    return game.players?.find((p) => p.name === game.priorityPlayerName)?.playerId ?? null
+  }
+  return null
+}
 
 export default function TwoHeadedBoard({
   game,
@@ -31,6 +52,7 @@ export default function TwoHeadedBoard({
   crossZonePlayables = [],
   onPlayCrossZone,
 }: BoardProps) {
+  const { t } = useTranslation()
   const { me, opps, isSpectator } = useBoardPlayers(game, true)
   const switchedHand = useSwitchedHand(game)
   const { seatState, toggleSeat } = useSeatStates()
@@ -50,6 +72,9 @@ export default function TwoHeadedBoard({
     onCardHover,
   })
   const { handleCardHover, handleCardClick, targetIdSet, playableIdSet } = presenter
+
+  const activePlayerId = useMemo(() => resolveActivePlayerId(game), [game])
+  const priorityPlayerId = useMemo(() => resolvePriorityPlayerId(game), [game])
 
   /**
    * Pod layout — always a 2×2 grid:
@@ -75,7 +100,15 @@ export default function TwoHeadedBoard({
     return state === 'collapsed' ? ' seat-cell--out' : state === 'open' ? ' seat-cell--open' : ''
   }
 
-  const renderOpponent = (player: PlayerView, mirrored: boolean) => {
+  const quadrantStatus = (player: PlayerView | undefined) => {
+    if (!player || isPlayerOut(player)) return { isTurn: false, hasPriority: false }
+    return {
+      isTurn: player.playerId === activePlayerId,
+      hasPriority: player.playerId === priorityPlayerId,
+    }
+  }
+
+  const renderOpponent = (player: PlayerView, mirrored: boolean, isTurn: boolean, hasPriority: boolean) => {
     const state = seatState(player)
     const seat = state !== 'alive' && (
       <DefeatedSeat player={player} open={state === 'open'} onToggle={() => toggleSeat(player.playerId)} />
@@ -100,16 +133,118 @@ export default function TwoHeadedBoard({
           blockingIds={blockingIds}
           mirrored={mirrored}
           compactPod
+          isTurn={isTurn}
+          hasPriority={hasPriority}
         />
       </>
     )
   }
 
-  const oppSlot = (player: PlayerView | undefined, key: string, mirrored = false) => (
-    <div className={`pod-cell${player ? '' : ' pod-cell--empty'}${seatCellClass(player)}`} key={key}>
-      {player && renderOpponent(player, mirrored)}
-    </div>
-  )
+  const renderQuadrantHighlights = (player: PlayerView | undefined, isTurn: boolean, hasPriority: boolean) => {
+    if (!player || (!isTurn && !hasPriority)) return null
+    return (
+      <>
+        {isTurn && (
+          <div
+            className="pod-highlight-box pod-highlight-box--turn"
+            data-testid={`pod-turn-highlight-${player.playerId}`}
+            aria-hidden="true"
+          />
+        )}
+        {hasPriority && (
+          <div
+            className="pod-highlight-box pod-highlight-box--priority"
+            data-testid={`pod-priority-highlight-${player.playerId}`}
+            aria-hidden="true"
+          />
+        )}
+        <div
+          className="pod-highlight-badges"
+          data-testid={`pod-highlight-badges-${player.playerId}`}
+          aria-hidden="true"
+        >
+          {isTurn && (
+            <span
+              className="pod-highlight-tag pod-highlight-tag--turn"
+              data-testid={`pod-turn-badge-${player.playerId}`}
+            >
+              {player.controlled ? t('game', 'your_turn') : t('board', 'turn_active_badge')}
+            </span>
+          )}
+          {hasPriority && (
+            <span
+              className="pod-highlight-tag pod-highlight-tag--priority"
+              data-testid={`pod-priority-badge-${player.playerId}`}
+            >
+              {t('game', 'priority')}
+            </span>
+          )}
+        </div>
+      </>
+    )
+  }
+
+  const renderPodCell = (
+    player: PlayerView | undefined,
+    key: 'tl' | 'tr' | 'bl' | 'br',
+    row: 'top' | 'bottom',
+    options: { mirrored?: boolean; isMeSlot?: boolean } = {},
+  ) => {
+    const { mirrored = false, isMeSlot = false } = options
+    const { isTurn, hasPriority } = quadrantStatus(player)
+    const isEmpty = isMeSlot ? isSpectator && !player : !player
+    const cellClasses = [
+      'pod-cell',
+      isMeSlot ? 'pod-cell--me' : '',
+      isEmpty ? 'pod-cell--empty' : '',
+      (!isMeSlot || isSpectator) ? seatCellClass(player).trim() : '',
+      isTurn ? 'pod-cell--active-turn' : '',
+      hasPriority ? 'pod-cell--priority' : '',
+    ].filter(Boolean).join(' ')
+
+    const zoneContent = isMeSlot && !isSpectator && player === me ? (
+      <PlayerZone
+        player={me}
+        hand={game?.myHand ?? {}}
+        onCardClick={handleCardClick}
+        onHandCardClick={onPlayableClick}
+        onCardHover={handleCardHover}
+        targetIds={targetIdSet}
+        targetZone={targetZone}
+        targetZones={targetZones}
+        playableIds={playableIdSet}
+        combatSelectable={combatSelectable}
+        combatMode={combatMode}
+        combatChosen={combatChosen}
+        attackingIds={attackingIds}
+        blockingIds={blockingIds}
+        crossZonePlayables={crossZonePlayables}
+        onPlayCrossZone={onPlayCrossZone}
+        helperEmblems={game?.myHelperEmblems}
+        compactPod
+        showHand={false}
+        isTurn={isTurn}
+        hasPriority={hasPriority}
+      />
+    ) : player ? (
+      renderOpponent(player, mirrored, isTurn, hasPriority)
+    ) : null
+
+    return (
+      <div
+        className={cellClasses}
+        key={key}
+        data-testid={player ? `pod-quadrant-${player.playerId}` : `pod-quadrant-empty-${key}`}
+        data-quadrant-seat={key}
+        data-quadrant-row={row}
+        data-active-turn={isTurn ? 'true' : undefined}
+        data-has-priority={hasPriority ? 'true' : undefined}
+      >
+        {zoneContent}
+        {renderQuadrantHighlights(player, isTurn, hasPriority)}
+      </div>
+    )
+  }
 
   const rowIsOut = (cells: (PlayerView | undefined)[]) => {
     const present = cells.filter((c): c is PlayerView => !!c)
@@ -136,9 +271,9 @@ export default function TwoHeadedBoard({
     >
       {/* ── Top row ── */}
       <div className={`pod-row pod-row--top${rowIsOut([topLeft, topRight]) ? ' pod-row--out' : ''}`}>
-        {oppSlot(topLeft, 'tl')}
+        {renderPodCell(topLeft, 'tl', 'top')}
         {topLeft && topRight && <BoardColDivider />}
-        {oppSlot(topRight, 'tr')}
+        {renderPodCell(topRight, 'tr', 'top')}
       </div>
 
       {/* ── Horizontal board divider ── */}
@@ -146,39 +281,10 @@ export default function TwoHeadedBoard({
 
       {/* ── Bottom row ── */}
       <div className={`pod-row pod-row--bottom${rowIsOut([botLeft, botRight]) ? ' pod-row--out' : ''}`}>
-        {/* Bottom-left: player or spectator-opp */}
-        <div className={`pod-cell pod-cell--me${!isSpectator || botLeft ? '' : ' pod-cell--empty'}${isSpectator ? seatCellClass(botLeft) : ''}`}>
-          {!isSpectator && botLeft === me ? (
-            <PlayerZone
-              player={me}
-              hand={game?.myHand ?? {}}
-              onCardClick={handleCardClick}
-              onHandCardClick={onPlayableClick}
-              onCardHover={handleCardHover}
-              targetIds={targetIdSet}
-              targetZone={targetZone}
-              targetZones={targetZones}
-              playableIds={playableIdSet}
-              combatSelectable={combatSelectable}
-              combatMode={combatMode}
-              combatChosen={combatChosen}
-              attackingIds={attackingIds}
-              blockingIds={blockingIds}
-              crossZonePlayables={crossZonePlayables}
-              onPlayCrossZone={onPlayCrossZone}
-              helperEmblems={game?.myHelperEmblems}
-              compactPod
-              showHand={false}
-            />
-          ) : botLeft ? (
-            renderOpponent(botLeft, true)
-          ) : null}
-        </div>
-
+        {renderPodCell(botLeft, 'bl', 'bottom', { mirrored: true, isMeSlot: true })}
         {botRight && <BoardColDivider />}
-
         {/* Bottom-right: always an opponent (mirrored to face the center) */}
-        {oppSlot(botRight, 'br', true)}
+        {renderPodCell(botRight, 'br', 'bottom', { mirrored: true })}
       </div>
     </BoardShell>
   )

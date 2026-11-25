@@ -27,6 +27,8 @@ export interface PlayerZoneProps {
   showHand?: boolean
   kindColumns?: boolean
   pileCards?: boolean
+  isTurn?: boolean
+  hasPriority?: boolean
 }
 
 export default function PlayerZone(props: PlayerZoneProps) {

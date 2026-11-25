@@ -93,3 +93,114 @@
 
 /* La celda inferior-derecha sigue el mismo patrón que la del jugador:
    cara a la izquierda, recursos a la derecha (sin espejo interno). */
+
+/* ── Quadrant Turn & Priority Highlight Boxes (zero animations) ── */
+/* Suppress BoardZone's pulsing gold [data-priority] frame inside the Pod so
+   the quadrant highlight boxes own both channels with zero motion. */
+.pod-board .board-zone[data-priority] {
+  outline: none;
+  box-shadow: none;
+  animation: none;
+}
+
+.pod-cell > .pod-highlight-box {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  border-radius: var(--r-md);
+  animation: none;
+  transition: none;
+}
+
+.pod-cell > .pod-highlight-box--turn {
+  border: 3px solid rgb(var(--gold-rgb) / 0.95);
+  background: linear-gradient(180deg, rgb(var(--gold-rgb) / 0.12) 0%, transparent 38%);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--gold-rgb) / 0.45),
+    inset 0 0 22px rgb(var(--gold-rgb) / 0.16);
+}
+
+.pod-cell > .pod-highlight-box--priority {
+  border: 3px solid var(--brand-fg);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--brand-rgb) / 0.65),
+    inset 0 0 22px rgb(var(--brand-rgb) / 0.24);
+}
+
+/* When the active player also holds priority on the same quadrant, inset the
+   priority frame inside the outer gold turn frame with a crisp dark divider
+   so both boxes stay unmistakably separable at a glance. */
+.pod-cell--active-turn.pod-cell--priority > .pod-highlight-box--priority {
+  inset: 5px;
+  border-radius: var(--r-sm);
+  box-shadow:
+    0 0 0 2px var(--ink-0),
+    inset 0 0 18px rgb(var(--brand-rgb) / 0.28);
+}
+
+.pod-cell > .pod-highlight-badges {
+  position: absolute;
+  right: var(--sp-2);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  pointer-events: none;
+  animation: none;
+  transition: none;
+}
+
+.pod-cell[data-quadrant-row='top'] > .pod-highlight-badges {
+  bottom: var(--sp-1);
+}
+
+.pod-cell[data-quadrant-row='bottom'] > .pod-highlight-badges {
+  top: var(--sp-1);
+}
+
+.pod-cell--active-turn.pod-cell--priority[data-quadrant-row='top'] > .pod-highlight-badges {
+  bottom: var(--sp-2h);
+  right: var(--sp-3);
+}
+
+.pod-cell--active-turn.pod-cell--priority[data-quadrant-row='bottom'] > .pod-highlight-badges {
+  top: var(--sp-2h);
+  right: var(--sp-3);
+}
+
+.pod-highlight-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--sp-0h) var(--sp-1h);
+  border-radius: var(--r-xs);
+  font-family: var(--font-display);
+  font-size: var(--fs-3xs);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  box-shadow: 0 2px 6px var(--shade-3);
+  animation: none;
+  transition: none;
+}
+
+.pod-highlight-tag--turn {
+  background: var(--gold-300);
+  color: var(--ink-0);
+  border: 1px solid rgb(var(--gold-rgb) / 0.95);
+}
+
+.pod-highlight-tag--priority {
+  background: var(--brand);
+  color: var(--fg-hi);
+  border: 1px solid var(--brand-fg);
+}
+
+html.fx-off .pod-board .board-zone[data-priority],
+html.fx-off .pod-cell > .pod-highlight-box,
+html.fx-off .pod-cell > .pod-highlight-badges,
+html.fx-off .pod-highlight-tag {
+  animation: none;
+  transition: none;
+}

@@ -194,4 +194,24 @@ describe('GameScreen', () => {
     }
     expect(document.querySelector('.game')).not.toBeNull()
   })
+
+  it('uses PodBoard by default for 3-player and 4-player games and GameBoard for 2-player games', () => {
+    const twoPlayer = show({ game: duel(), myPlayerId: 'p1', settings: { ...initialState.settings } })
+    expect(twoPlayer.container.querySelector('[data-testid="game-board"]')).not.toBeNull()
+    expect(twoPlayer.container.querySelector('[data-testid="pod-board"]')).toBeNull()
+    twoPlayer.unmount()
+
+    const threePlayerGame: GameView = {
+      ...fourPlayerArena(),
+      players: fourPlayerArena().players!.slice(0, 3),
+    }
+    const threePlayer = show({ game: threePlayerGame, myPlayerId: 'p1', settings: { ...initialState.settings } })
+    expect(threePlayer.container.querySelector('[data-testid="pod-board"]')).not.toBeNull()
+    expect(threePlayer.container.querySelector('[data-testid="arena-board"]')).toBeNull()
+    threePlayer.unmount()
+
+    const fourPlayer = show({ game: fourPlayerArena(), myPlayerId: 'p1', settings: { ...initialState.settings } })
+    expect(fourPlayer.container.querySelector('[data-testid="pod-board"]')).not.toBeNull()
+    expect(fourPlayer.container.querySelector('[data-testid="arena-board"]')).toBeNull()
+  })
 })

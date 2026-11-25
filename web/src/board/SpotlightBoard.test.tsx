@@ -53,9 +53,11 @@ function landOf(id: string): CardView {
 describe('SpotlightBoard', () => {
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', NoopResizeObserver)
+    setSetting('gameUi', 'v2')
     setSetting('boardSpotlightPanel', 22)
   })
   afterEach(() => {
+    setSetting('gameUi', 'v1')
     setState({ gameId: null, outReasons: {} })
     cleanup()
     vi.unstubAllGlobals()

@@ -66,6 +66,8 @@ export interface BoardZoneProps {
   /** BRD-12: the piles are cards in a corner of the board instead of chips on the status row. */
   pileCards?: boolean
   stackHand?: boolean
+  isTurn?: boolean
+  hasPriority?: boolean
 }
 
 export interface SeatFocusControl {
@@ -128,6 +130,8 @@ export default function BoardZone({
   seatFocus,
   pileCards = false,
   stackHand = false,
+  isTurn,
+  hasPriority,
 }: BoardZoneProps) {
   const effectivePosition = position ?? (mirrored ? 'bottom' : 'top')
   const effectiveControlled = isControlled ?? (player?.controlled === true)
@@ -137,7 +141,8 @@ export default function BoardZone({
   const rendered = useStore((s) => s.settings.cardRender) === 'rendered'
   const portrait = useStore((s) => s.settings.gameUi) === 'v2'
   const seatColor = useSeatColor(player?.playerId)
-  const isTurnZone = useStore((s) => (s.game?.activePlayerId ? s.game.activePlayerId === player?.playerId : !!player?.isActive))
+  const storeTurnZone = useStore((s) => (s.game?.activePlayerId ? s.game.activePlayerId === player?.playerId : !!player?.isActive))
+  const isTurnZone = isTurn ?? storeTurnZone
   const cardStyle = useStore((s) => s.settings.cardStyle)
   const showManaSource = useStore((s) => s.settings.showManaSource)
   const compactCards = cardStyle === 'compact' && !rendered
@@ -889,7 +894,7 @@ export default function BoardZone({
       data-player-name={player.name}
       data-role={isTop ? 'opponent' : 'player'}
       data-turn={isTurnZone || undefined}
-      data-priority={(player.hasPriority && !isDefeated) || undefined}
+      data-priority={((hasPriority ?? player.hasPriority) && !isDefeated) || undefined}
       style={{
         '--seat': seatColor,
         ...(shares.uneven

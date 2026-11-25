@@ -7,7 +7,7 @@ import { APPEARANCE_KEY, loadAppearanceSettings } from '../state/persistence'
 
 describe('board layout choice', () => {
   afterEach(() => {
-    setSetting('gameUi', 'v2')
+    setSetting('gameUi', 'v1')
     setSetting('boardLayout', 'standard')
   })
 

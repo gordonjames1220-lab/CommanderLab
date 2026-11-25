@@ -127,7 +127,7 @@ describe('PodBoard', () => {
     expect(container.querySelectorAll('.board-zone .hand-card-slot').length).toBe(3)
     expect(container.querySelector('.pod-cell--me .hand-card-slot')).toBeNull()
     expect(container.querySelectorAll('.board-zone .hand-zone.compact').length).toBe(3)
-    setSetting('gameUi', 'v2')
+    setSetting('gameUi', 'v1')
   })
 
   it('hides the hand bar for spectators', () => {
@@ -628,5 +628,190 @@ describe('PodBoard', () => {
     const bands = aliceZone?.querySelectorAll('.bz-band') ?? []
     expect(bands.length).toBe(2)
     bands.forEach((band) => expect(band.querySelector('.card-slot')).toBeNull())
+  })
+
+  it('distinguishes active turn (activePlayerId) from priority on separate quadrants in 4-player pod', () => {
+    const game = makeGameView({
+      activePlayerId: 'p3',
+      activePlayerName: 'Carol',
+      priorityPlayerName: 'Bob',
+      players: [
+        makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: false, hasPriority: false, life: 40, commandList: [] }),
+        makePlayer({ playerId: 'p2', name: 'Bob', isActive: false, hasPriority: true, life: 40, commandList: [] }),
+        makePlayer({ playerId: 'p3', name: 'Carol', isActive: true, hasPriority: false, life: 40, commandList: [] }),
+        makePlayer({ playerId: 'p4', name: 'Dave', isActive: false, hasPriority: false, life: 40, commandList: [] }),
+      ],
+    })
+    const { getByTestId, queryByTestId } = render(<PodBoard game={game} />)
+
+    const carol = getByTestId('pod-quadrant-p3')
+    expect(carol.classList.contains('pod-cell--active-turn')).toBe(true)
+    expect(carol.classList.contains('pod-cell--priority')).toBe(false)
+    expect(carol.getAttribute('data-active-turn')).toBe('true')
+    expect(carol.hasAttribute('data-has-priority')).toBe(false)
+    expect(getByTestId('pod-turn-highlight-p3')).not.toBeNull()
+    expect(getByTestId('pod-turn-badge-p3')).not.toBeNull()
+    expect(queryByTestId('pod-priority-highlight-p3')).toBeNull()
+
+    const bob = getByTestId('pod-quadrant-p2')
+    expect(bob.classList.contains('pod-cell--priority')).toBe(true)
+    expect(bob.classList.contains('pod-cell--active-turn')).toBe(false)
+    expect(bob.getAttribute('data-has-priority')).toBe('true')
+    expect(bob.hasAttribute('data-active-turn')).toBe(false)
+    expect(getByTestId('pod-priority-highlight-p2')).not.toBeNull()
+    expect(getByTestId('pod-priority-badge-p2')).not.toBeNull()
+    expect(queryByTestId('pod-turn-highlight-p2')).toBeNull()
+
+    for (const idleId of ['p1', 'p4']) {
+      const cell = getByTestId(`pod-quadrant-${idleId}`)
+      expect(cell.classList.contains('pod-cell--active-turn')).toBe(false)
+      expect(cell.classList.contains('pod-cell--priority')).toBe(false)
+      expect(queryByTestId(`pod-turn-highlight-${idleId}`)).toBeNull()
+      expect(queryByTestId(`pod-priority-highlight-${idleId}`)).toBeNull()
+    }
+  })
+
+  it('renders both highlight boxes simultaneously when active turn and priority fall on the same quadrant', () => {
+    const game = fourPlayerGame({
+      activePlayerId: 'p1',
+      activePlayerName: 'Alice',
+      priorityPlayerName: 'Alice',
+    })
+    const { getByTestId, rerender } = render(<PodBoard game={game} />)
+
+    const alice = getByTestId('pod-quadrant-p1')
+    expect(alice.classList.contains('pod-cell--active-turn')).toBe(true)
+    expect(alice.classList.contains('pod-cell--priority')).toBe(true)
+    expect(alice.getAttribute('data-active-turn')).toBe('true')
+    expect(alice.getAttribute('data-has-priority')).toBe('true')
+    expect(getByTestId('pod-turn-highlight-p1')).not.toBeNull()
+    expect(getByTestId('pod-priority-highlight-p1')).not.toBeNull()
+    expect(getByTestId('pod-turn-badge-p1')).not.toBeNull()
+    expect(getByTestId('pod-priority-badge-p1')).not.toBeNull()
+
+    // Same simultaneous state on an opponent quadrant (bottom-right)
+    const daveBoth = makeGameView({
+      activePlayerId: 'p4',
+      activePlayerName: 'Dave',
+      priorityPlayerName: 'Dave',
+      players: [
+        makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: false, hasPriority: false, life: 40, commandList: [] }),
+        makePlayer({ playerId: 'p2', name: 'Bob', isActive: false, hasPriority: false, life: 40, commandList: [] }),
+        makePlayer({ playerId: 'p3', name: 'Carol', isActive: false, hasPriority: false, life: 40, commandList: [] }),
+        makePlayer({ playerId: 'p4', name: 'Dave', isActive: true, hasPriority: true, life: 40, commandList: [] }),
+      ],
+    })
+    rerender(<PodBoard game={daveBoth} />)
+    const dave = getByTestId('pod-quadrant-p4')
+    expect(dave.classList.contains('pod-cell--active-turn')).toBe(true)
+    expect(dave.classList.contains('pod-cell--priority')).toBe(true)
+    expect(getByTestId('pod-turn-highlight-p4')).not.toBeNull()
+    expect(getByTestId('pod-priority-highlight-p4')).not.toBeNull()
+  })
+
+  it('keeps all 4 player quadrants in fixed positions as activePlayerId and priority change across turns', () => {
+    const seatsOf = (root: HTMLElement) => ({
+      tl: root.querySelector('[data-quadrant-seat="tl"]')?.getAttribute('data-testid'),
+      tr: root.querySelector('[data-quadrant-seat="tr"]')?.getAttribute('data-testid'),
+      bl: root.querySelector('[data-quadrant-seat="bl"]')?.getAttribute('data-testid'),
+      br: root.querySelector('[data-quadrant-seat="br"]')?.getAttribute('data-testid'),
+    })
+
+    const stateFor = (activeId: string, priorityId: string) =>
+      makeGameView({
+        activePlayerId: activeId,
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: activeId === 'p1', hasPriority: priorityId === 'p1', commandList: [] }),
+          makePlayer({ playerId: 'p2', name: 'Bob', isActive: activeId === 'p2', hasPriority: priorityId === 'p2', commandList: [] }),
+          makePlayer({ playerId: 'p3', name: 'Carol', isActive: activeId === 'p3', hasPriority: priorityId === 'p3', commandList: [] }),
+          makePlayer({ playerId: 'p4', name: 'Dave', isActive: activeId === 'p4', hasPriority: priorityId === 'p4', commandList: [] }),
+        ],
+      })
+
+    const { container, rerender, getByTestId } = render(<PodBoard game={stateFor('p1', 'p1')} />)
+    const initialSeats = seatsOf(container)
+    expect(initialSeats).toEqual({
+      tl: 'pod-quadrant-p2',
+      tr: 'pod-quadrant-p3',
+      bl: 'pod-quadrant-p1',
+      br: 'pod-quadrant-p4',
+    })
+
+    for (const [activeId, priorityId] of [
+      ['p2', 'p1'],
+      ['p3', 'p4'],
+      ['p4', 'p4'],
+    ] as const) {
+      rerender(<PodBoard game={stateFor(activeId, priorityId)} />)
+      expect(seatsOf(container)).toEqual(initialSeats)
+      expect(getByTestId(`pod-quadrant-${activeId}`).getAttribute('data-active-turn')).toBe('true')
+      expect(getByTestId(`pod-quadrant-${priorityId}`).getAttribute('data-has-priority')).toBe('true')
+    }
+  })
+
+  it('renders turn and priority highlights cleanly across 2-player and 3-player pod states', () => {
+    const twoPlayer = makeGameView({
+      activePlayerId: 'p2',
+      priorityPlayerName: 'Alice',
+      players: [
+        makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, hasPriority: true, commandList: [] }),
+        makePlayer({ playerId: 'p2', name: 'Bob', isActive: true, hasPriority: false, commandList: [] }),
+      ],
+    })
+    const twoView = render(<PodBoard game={twoPlayer} />)
+    expect(twoView.getByTestId('pod-quadrant-p2').getAttribute('data-active-turn')).toBe('true')
+    expect(twoView.getByTestId('pod-quadrant-p1').getAttribute('data-has-priority')).toBe('true')
+    twoView.unmount()
+
+    const threePlayer = makeGameView({
+      activePlayerId: 'p3',
+      priorityPlayerName: 'Bob',
+      players: [
+        makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, hasPriority: false, commandList: [] }),
+        makePlayer({ playerId: 'p2', name: 'Bob', hasPriority: true, commandList: [] }),
+        makePlayer({ playerId: 'p3', name: 'Carol', isActive: true, hasPriority: false, commandList: [] }),
+      ],
+    })
+    const threeView = render(<PodBoard game={threePlayer} />)
+    expect(threeView.getByTestId('pod-quadrant-p3').getAttribute('data-active-turn')).toBe('true')
+    expect(threeView.getByTestId('pod-quadrant-p2').getAttribute('data-has-priority')).toBe('true')
+    expect(threeView.getByTestId('pod-quadrant-p1').hasAttribute('data-active-turn')).toBe(false)
+    expect(threeView.getByTestId('pod-quadrant-p1').hasAttribute('data-has-priority')).toBe(false)
+  })
+
+  it('supports priorityPlayerId on GameView, suppresses highlights for defeated seats, and keeps zero animations under html.fx-off', () => {
+    const twoHeadedCss = readFileSync(join(process.cwd(), 'src/board/TwoHeadedBoard.css'), 'utf8')
+    const strippedCss = twoHeadedCss.replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const m of strippedCss.matchAll(/\banimation\s*:\s*([^;]+);/g)) {
+      expect(m[1].trim()).toBe('none')
+    }
+    for (const m of strippedCss.matchAll(/\btransition\s*:\s*([^;]+);/g)) {
+      expect(m[1].trim()).toBe('none')
+    }
+    expect(twoHeadedCss).toContain('html.fx-off')
+
+    document.documentElement.classList.add('fx-off')
+    try {
+      const game = makeGameView({
+        activePlayerId: 'p2',
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, commandList: [] }),
+          makePlayer({ playerId: 'p2', name: 'Bob', hasLeft: true, life: 0, commandList: [] }),
+          makePlayer({ playerId: 'p3', name: 'Carol', commandList: [] }),
+          makePlayer({ playerId: 'p4', name: 'Dave', commandList: [] }),
+        ],
+      }) as GameView & { priorityPlayerId?: string }
+      game.priorityPlayerId = 'p3'
+
+      const { getByTestId, queryByTestId } = render(<PodBoard game={game} />)
+      // Defeated player p2 does not show turn highlight
+      expect(getByTestId('pod-quadrant-p2').hasAttribute('data-active-turn')).toBe(false)
+      expect(queryByTestId('pod-turn-highlight-p2')).toBeNull()
+      // Priority via priorityPlayerId highlights p3 cleanly under fx-off
+      expect(getByTestId('pod-quadrant-p3').getAttribute('data-has-priority')).toBe('true')
+      expect(getByTestId('pod-priority-highlight-p3')).not.toBeNull()
+    } finally {
+      document.documentElement.classList.remove('fx-off')
+    }
   })
 })
