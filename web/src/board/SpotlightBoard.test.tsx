@@ -383,6 +383,8 @@ describe('SpotlightBoard', () => {
   })
 
   it('BRD-8: a copy pulses when a permanent enters its battlefield and not when nothing changes', () => {
+    setSetting('effects', true)
+    try {
     const { container, rerender } = render(<SpotlightBoard game={fourPlayerGame()} homeId="p1" mainId="p2" onSelectSeat={() => {}} />)
     expect(container.querySelector('[data-testid="spotlight-copy-p4"] .spotlight-copy-pulse')).toBeNull()
 
@@ -395,6 +397,9 @@ describe('SpotlightBoard', () => {
 
     rerender(<SpotlightBoard game={withBattlefield(fourPlayerGame(), 'p4', { 'b-4': landOf('b-4') })} homeId="p1" mainId="p2" onSelectSeat={() => {}} />)
     expect(container.querySelector('[data-testid="spotlight-copy-p4"] .spotlight-copy-pulse')).toBe(pulse)
+    } finally {
+      setSetting('effects', false)
+    }
   })
 
   it('BRD-8: no pulse when effects are off', () => {
@@ -404,7 +409,7 @@ describe('SpotlightBoard', () => {
       rerender(<SpotlightBoard game={withBattlefield(fourPlayerGame(), 'p4', { 'b-4': landOf('b-4') })} homeId="p1" mainId="p2" onSelectSeat={() => {}} />)
       expect(container.querySelectorAll('.spotlight-copy-pulse').length).toBe(0)
     } finally {
-      setSetting('effects', true)
+      setSetting('effects', false)
     }
   })
 

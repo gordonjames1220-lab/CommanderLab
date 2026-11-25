@@ -14,6 +14,38 @@ describe('CombatArrowsOverlay', () => {
     expect(container.firstChild).toBeNull()
   })
 
+  it('FX-1: keeps static attack and block arrows visible when fx-off is active', () => {
+    document.documentElement.classList.add('fx-off')
+    try {
+      const boardDiv = document.createElement('div')
+      document.body.appendChild(boardDiv)
+      const rect = (l: number, t: number, w: number, h: number) => () => ({ left: l, top: t, width: w, height: h, right: l + w, bottom: t + h, x: l, y: t, toJSON: () => {} } as DOMRect)
+      const attCard = document.createElement('div')
+      attCard.setAttribute('data-card-id', 'att-1')
+      attCard.getBoundingClientRect = rect(100, 400, 100, 140)
+      const blkCard = document.createElement('div')
+      blkCard.setAttribute('data-card-id', 'blk-1')
+      blkCard.getBoundingClientRect = rect(100, 200, 100, 140)
+      const oppAvatar = document.createElement('div')
+      oppAvatar.setAttribute('data-player-id', 'p-opp')
+      oppAvatar.getBoundingClientRect = rect(300, 50, 60, 60)
+      boardDiv.append(attCard, blkCard, oppAvatar)
+      boardDiv.getBoundingClientRect = rect(0, 0, 1000, 800)
+      const fakeGame = {
+        step: 'DECLARE_BLOCKERS',
+        combat: [{ attackers: { 'att-1': {} }, blockers: { 'blk-1': {} }, defenderId: 'p-opp' }],
+        players: [{ playerId: 'p-me', controlled: true }, { playerId: 'p-opp', controlled: false }],
+      }
+      const { container, unmount } = render(<CombatArrowsOverlay game={fakeGame as any} boardRef={{ current: boardDiv }} />)
+      expect(container.querySelector('.arrow-path.arrow-attack')).not.toBeNull()
+      expect(container.querySelector('.arrow-path.arrow-block')).not.toBeNull()
+      unmount()
+      boardDiv.remove()
+    } finally {
+      document.documentElement.classList.remove('fx-off')
+    }
+  })
+
   it('CMB-4: renders attack arrows when combat groups contain attackers and defender', () => {
     const boardDiv = document.createElement('div')
     document.body.appendChild(boardDiv)

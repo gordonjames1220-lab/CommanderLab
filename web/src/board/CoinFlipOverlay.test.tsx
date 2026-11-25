@@ -3,7 +3,7 @@ import { render, cleanup, act, screen } from '@testing-library/react'
 import CoinFlipOverlay from './CoinFlipOverlay'
 import { startCoinFlip, clearCoinFlipFx, COIN_FLIP_MS } from './coinFlipFx'
 import { soundManager } from '../audio/soundManager'
-import { setState } from '../state/store'
+import { getState, setState } from '../state/store'
 
 function stubReducedMotion(matches: boolean) {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -19,13 +19,17 @@ function stubReducedMotion(matches: boolean) {
 }
 
 describe('CoinFlipOverlay', () => {
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     vi.spyOn(soundManager, 'play').mockImplementation(() => {})
     stubReducedMotion(false)
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     cleanup()
     clearCoinFlipFx()
     vi.useRealTimers()

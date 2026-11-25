@@ -41,7 +41,10 @@ describe('coin flip trigger', () => {
   let g1 = ''
   let g2 = ''
 
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     g1 = `game-${++gameSeq}`
     g2 = `game-${++gameSeq}`
     clearCoinFlipFx()
@@ -52,6 +55,7 @@ describe('coin flip trigger', () => {
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     vi.useRealTimers()
     clearCoinFlipFx()
     vi.restoreAllMocks()

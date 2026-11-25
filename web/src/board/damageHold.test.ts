@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
+import { getState, setState } from '../state/state'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CardView, GameView } from '../net/types'
 import { detectAndAnimateTransitions } from './gameTransitionEngine'
@@ -24,7 +25,10 @@ function game(life: number, stack: Record<string, CardView>): GameView {
 }
 
 describe('useDisplayedGame', () => {
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useRealTimers()
     clearStackHold()
     clearFlights()
@@ -33,6 +37,7 @@ describe('useDisplayedGame', () => {
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     document.body.innerHTML = ''
   })
 

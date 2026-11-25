@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getState, setState } from '../state/state'
 import { cardKeywordIds, LIFELINK_TRAVEL_MS, planKeywordStrikes, playKeywordStrikes, survivesLethal, TRAMPLE_TRAVEL_MS } from './keywordStrikeFx'
 import { clearCombatSnapshots, combatantRect, playDamageStrikes, planDamageStrikes, snapshotCombatants } from './combatStrikes'
 import { detectAndAnimateTransitions } from './gameTransitionEngine'
@@ -322,7 +323,10 @@ describe('playKeywordStrikes', () => {
     if (el) vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(r)
   }
 
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16))
     clearImpacts()
@@ -346,6 +350,7 @@ describe('playKeywordStrikes', () => {
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.useRealTimers()
@@ -426,7 +431,10 @@ describe('playKeywordStrikes', () => {
 
 describe('keyword strike engine integration', () => {
   const STRIKE_LANDS_MS = 280
+  let prevEffectsK1 = false
   beforeEach(() => {
+    prevEffectsK1 = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16))
     clearImpacts()
@@ -461,6 +469,7 @@ describe('keyword strike engine integration', () => {
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffectsK1 } })
     delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
@@ -578,7 +587,10 @@ describe('keyword strikes on a combatant that left its slot', () => {
     ],
   })
 
+  let prevEffectsK2 = false
   beforeEach(() => {
+    prevEffectsK2 = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16))
     clearImpacts()
@@ -604,6 +616,7 @@ describe('keyword strikes on a combatant that left its slot', () => {
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffectsK2 } })
     delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate
     vi.restoreAllMocks()
     vi.unstubAllGlobals()

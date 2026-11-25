@@ -1,7 +1,7 @@
 import type { GameView } from '../net/types'
 import { stringList } from '../state/gameUtils'
 import { soundManager } from '../audio/soundManager'
-import { fxMotionDuration } from './fx'
+import { fxEnabled, fxMotionDuration } from './fx'
 import { spawnImpact } from './impactFx'
 import { getPreviousCardPosition } from './cardPositionRegistry'
 import './combatStrikes.css'
@@ -407,7 +407,7 @@ function runStrike(
 
 export function playDamageStrikes(plans: StrikePlan[], combatants: string[]): StrikeSchedule {
   const schedule: StrikeSchedule = { holdMs: 0, impactAt: new Map() }
-  if (plans.length === 0 || typeof document === 'undefined') return schedule
+  if (plans.length === 0 || typeof document === 'undefined' || !fxEnabled()) return schedule
   const duration = fxMotionDuration(STRIKE_MS)
   if (!duration) {
     new Set(plans.map((p) => p.targetId)).forEach((id) => {

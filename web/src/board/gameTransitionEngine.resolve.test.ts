@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getState, setState } from '../state/state'
 import { counteredSpellIds, detectAndAnimateTransitions, opponentBounceIds } from './gameTransitionEngine'
 import { clearImpacts, getImpacts } from './impactFx'
 import { clearCardPositionRegistry, recordCardPosition } from './cardPositionRegistry'
@@ -118,7 +119,10 @@ function afterLayout(): Promise<void> {
 describe('gameTransitionEngine — stack resolution and feedback', () => {
   let rectCounter = 0
 
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     rectCounter = 0
     clearFlights()
     clearCardPositionRegistry()
@@ -133,6 +137,7 @@ describe('gameTransitionEngine — stack resolution and feedback', () => {
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     vi.restoreAllMocks()
     document.body.innerHTML = ''
     clearFizzled()
@@ -448,7 +453,10 @@ describe('gameTransitionEngine — the server keys a stack spell by its spell ab
   const CARD = 'a4a1784a-e68b-426e-9903-f9d95b7bbcbc'
   const mystic = (id: string) => ({ id, name: 'Elvish Mystic', expansionSetCode: 'M14', cardNumber: '169', manaValue: 1, cardTypes: ['CREATURE'], controllerId: 'p1' }) as unknown as CardView
 
+  let prevEffects2 = false
   beforeEach(() => {
+    prevEffects2 = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     clearFlights()
     clearCardPositionRegistry()
     clearStackHold()
@@ -461,6 +469,7 @@ describe('gameTransitionEngine — the server keys a stack spell by its spell ab
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects2 } })
     vi.restoreAllMocks()
     document.body.innerHTML = ''
   })

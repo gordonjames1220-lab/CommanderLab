@@ -1,3 +1,4 @@
+import { getState, setState } from '../state/state'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearCombatSnapshots,
@@ -145,7 +146,10 @@ describe('strike sequence', () => {
     if (el) vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(r)
   }
 
+  let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16))
     clearImpacts()
@@ -177,6 +181,7 @@ describe('strike sequence', () => {
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
@@ -310,6 +315,16 @@ describe('strike sequence', () => {
     expect(getImpacts().map((f) => f.kind)).toContain('destroy')
     vi.advanceTimersByTime(100)
     expect(document.querySelectorAll('.combat-strike-ghost')).toHaveLength(0)
+  })
+
+  it('FX-1: schedules no strike timers or shake when effects are off', () => {
+    setState({ settings: { ...getState().settings, effects: false } })
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+    const schedule = playDamageStrikes([{ attackerId: 'a1', targetId: 'p-opp' }], ['a1'])
+    expect(schedule.holdMs).toBe(0)
+    expect(setTimeoutSpy).not.toHaveBeenCalled()
+    expect(animate).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-player-anchor]')?.classList.contains('took-damage')).toBe(false)
   })
 
   it('still lands the hit on the target when the attacker is not on screen', () => {

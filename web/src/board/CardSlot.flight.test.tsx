@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getState, setState } from '../state/state'
 import { StrictMode } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import CardSlot from './CardSlot'
@@ -75,7 +76,10 @@ function mountOnBattlefield(card = perm()) {
 describe('CardSlot enter flight', () => {
   const originalRect = Element.prototype.getBoundingClientRect
 
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     clearFlights()
     Element.prototype.getBoundingClientRect = function () {
@@ -88,6 +92,7 @@ describe('CardSlot enter flight', () => {
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     cleanup()
     vi.useRealTimers()
     Element.prototype.getBoundingClientRect = originalRect

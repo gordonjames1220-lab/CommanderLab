@@ -7,7 +7,7 @@ import { getPreviousCardPosition, getPreviousCardSize, clearCardPositionRegistry
 import { announceBanner, spawnFloater } from './feedbackFx'
 import { t } from '../i18n'
 import { isAbilityCard } from '../cards/cardImages'
-import { fxDuration, fxMotionAllowed, fxMotionDuration, fxOpacityAllowed } from './fx'
+import { fxDuration, fxEnabled, fxMotionAllowed, fxMotionDuration, fxOpacityAllowed } from './fx'
 import { cardManaColors, slamBoardWipe, slamLethalPoison, slamSpell, slamUltimate, spawnImpact, spellWeight } from './impactFx'
 import { spawnProjectile } from './projectileFx'
 import { stackTargetIds } from './stackEntries'
@@ -607,7 +607,7 @@ function pilesOf(player: PlayerView | undefined): Array<[HandReturnPile, Record<
 /** Cards of my new hand that were in my graveyard or exile in the previous view (Regrowth, Eternal Witness). */
 export function myHandReturns(prevGame: GameView | null | undefined, nextGame: GameView | null | undefined): Map<string, HandReturnPile> {
   const returns = new Map<string, HandReturnPile>()
-  if (!prevGame || !nextGame) return returns
+  if (!prevGame || !nextGame || !fxEnabled()) return returns
   const me = (prevGame.players ?? []).find((p) => p.controlled === true)
   if (!me) return returns
   const prevHand = prevGame.myHand ?? {}
@@ -959,7 +959,7 @@ function pulseStackSource(cardId: string): void {
 }
 
 export function detectAndAnimateTransitions(prevGame: GameView, nextGame: GameView, bannerDelayMs = 0) {
-  if (!prevGame || !nextGame) return
+  if (!prevGame || !nextGame || !fxEnabled()) return
   const combatants = new Set(combatantIds(prevGame))
   const strikePlans = planDamageStrikes(prevGame, nextGame)
   const strikes = playDamageStrikes(strikePlans, [...combatants])
@@ -1625,6 +1625,7 @@ export function useGameTransitions(game: GameView | null, gameId: string | null)
   const prevGameRef = useRef<GameView | null>(null)
   const prevGameIdRef = useRef<string | null>(null)
   useMemo(() => {
+    if (!fxEnabled()) return
     primeCombatHolds(prevGameRef.current, game)
     primeHandReturns(myHandReturns(prevGameRef.current, game))
     primeBoardWipe(prevGameRef.current, game)

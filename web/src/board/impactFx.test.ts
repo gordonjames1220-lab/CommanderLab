@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getState, setState } from '../state/state'
 import { cardManaColors, clearImpacts, getImpacts, particleVectors, slamSpell, spawnImpact, spellWeight } from './impactFx'
 import { clearPendingSlams, detectAndAnimateTransitions } from './gameTransitionEngine'
 import { clearFlights, getActiveFlights, ENTER_FLIGHT_MS, ENTER_LAND_AT } from './flightManager'
@@ -57,12 +58,16 @@ describe('particleVectors', () => {
 })
 
 describe('impact store', () => {
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     clearImpacts()
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     vi.useRealTimers()
     document.documentElement.innerHTML = '<head></head><body></body>'
   })
@@ -106,7 +111,10 @@ describe('impact store', () => {
 })
 
 describe('transition engine impacts', () => {
+  let prevEffects2 = false
   beforeEach(() => {
+    prevEffects2 = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16))
     clearImpacts()
@@ -131,6 +139,7 @@ describe('transition engine impacts', () => {
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects2 } })
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })

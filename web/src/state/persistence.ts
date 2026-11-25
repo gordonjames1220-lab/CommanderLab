@@ -440,13 +440,13 @@ export interface FxSettings {
 
 export const FX_SETTINGS_KEY = 'mage-web-settings'
 const FX_SPEEDS = [0.5, 1, 1.5]
-export const DEFAULT_FX_SETTINGS: FxSettings = { effects: true, animationSpeed: 1 }
+export const DEFAULT_FX_SETTINGS: FxSettings = { effects: false, animationSpeed: 1 }
 
 export function loadFxSettings(): FxSettings {
   const parsed = readJson<Partial<FxSettings>>(FX_SETTINGS_KEY)
   if (parsed) {
     return {
-      effects: parsed.effects !== false,
+      effects: typeof parsed.effects === 'boolean' ? parsed.effects : DEFAULT_FX_SETTINGS.effects,
       animationSpeed: FX_SPEEDS.includes(parsed.animationSpeed as number)
         ? parsed.animationSpeed as number
         : DEFAULT_FX_SETTINGS.animationSpeed,

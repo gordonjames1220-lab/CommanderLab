@@ -92,6 +92,17 @@
   }
 }
 
+html.fx-off .arrow-group {
+  transition: none;
+}
+
+html.fx-off .arrow-path.arrow-attack,
+html.fx-off .arrow-path.arrow-block,
+html.fx-off .arrow-path.arrow-target {
+  animation: none;
+  stroke-dasharray: none;
+}
+
 .arrow-path.arrow-v2 {
   stroke-width: 2.2;
   stroke-dasharray: 7 6;
@@ -110,6 +121,11 @@
   .arrow-path.arrow-v2 {
     animation: none;
   }
+}
+
+html.fx-off .arrow-path.arrow-v2 {
+  animation: none;
+  stroke-dasharray: none;
 }
 
 @keyframes arrowFlowTarget {

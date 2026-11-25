@@ -479,6 +479,9 @@ describe('CardSlot acuse optimista (plan4 §5.4)', () => {
   })
 
   it('un clic en carta jugable pinta casting-press y pasa a casting-pop al terminar el press', () => {
+    const prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
+    try {
     const view = render(<CardSlot card={makeSlotCard('cast-1')} isPlayable onClick={vi.fn()} />)
     const slot = () => view.container.querySelector('.card-slot')!
 
@@ -494,6 +497,9 @@ describe('CardSlot acuse optimista (plan4 §5.4)', () => {
 
     animationEnd(slot(), 'castPop')
     expect(slot().className).not.toContain('casting-pop')
+    } finally {
+      setState({ settings: { ...getState().settings, effects: prevEffects } })
+    }
   })
 
   it('un clic en carta no jugable no pinta casting-press', () => {

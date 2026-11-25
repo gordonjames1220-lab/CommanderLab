@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { getState, setState } from '../state/state'
 import {
   startCardFlight,
   getActiveFlights,
@@ -46,12 +47,16 @@ describe('flightManager', () => {
     toJSON: () => {},
   } as DOMRect
 
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     clearFlights()
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     vi.useRealTimers()
   })
 
@@ -210,12 +215,16 @@ describe('flightManager trail and land variant (A1)', () => {
   const from = { left: 100, top: 600, right: 180, bottom: 712, width: 80, height: 112, x: 100, y: 600, toJSON: () => {} } as DOMRect
   const to = { left: 400, top: 200, right: 480, bottom: 312, width: 80, height: 112, x: 400, y: 200, toJSON: () => {} } as DOMRect
 
+  let prevEffects2 = false
   beforeEach(() => {
+    prevEffects2 = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     clearFlights()
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects2 } })
     vi.useRealTimers()
   })
 
@@ -245,8 +254,14 @@ describe('flightManager trail and land variant (A1)', () => {
 describe('normalizeFlightRect', () => {
   const CENTER_TOLERANCE = 0.51
 
+  let prevEffects3 = false
   beforeEach(() => {
+    prevEffects3 = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     clearFlights()
+  })
+  afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects3 } })
   })
   const baseRect = {
     left: 100,

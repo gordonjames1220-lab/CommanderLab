@@ -17,7 +17,7 @@ so nothing is left to wait for.
 
 - Why: `4b3228b639` added the single global `html.fx-off` rule and moved `applyFxRoot` to `App`;
   before, it ran only inside the game screen, so the lobby ignored the setting.
-- Guard: `src/board/fx.test.ts` · `src/board/gameTransitionEngine.test.ts` · `src/board/coinFlipFx.test.ts` · `src/board/useDrawSlide.test.tsx` · `src/board/useTokenPop.test.tsx` · `src/board/useUntapWave.test.tsx` · `src/board/KeywordAura.css.test.ts`
+- Guard: `src/board/fx.test.ts` · `src/board/gameTransitionEngine.test.ts` · `src/board/combatStrikes.test.ts` · `src/board/stackHold.test.ts` · `src/board/CombatArrowsOverlay.test.tsx` · `src/board/coinFlipFx.test.ts` · `src/board/useDrawSlide.test.tsx` · `src/board/useTokenPop.test.tsx` · `src/board/useUntapWave.test.tsx` · `src/board/KeywordAura.css.test.ts`
 
 ### FX-2 · Reduced motion drops the movement and keeps short fades
 When the system asks for reduced motion, nothing moves: no flight, no spin, no shake, no scale, no

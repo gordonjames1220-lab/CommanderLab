@@ -1,3 +1,5 @@
+import { render } from '@testing-library/react'
+import PriorityOrbLayer from './PriorityOrbLayer'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { priorityMove, usePriorityOrbs } from './usePriorityOrbs'
@@ -85,5 +87,7 @@ describe('usePriorityOrbs', () => {
     const off = renderHook(({ g, h }) => usePriorityOrbs(g, h), { initialProps: { g: 'g', h: 'p1' as string | null } })
     off.rerender({ g: 'g', h: 'p2' })
     expect(off.result.current.orbs).toHaveLength(0)
+    const { container } = render(<PriorityOrbLayer orbs={[{ id: 1, x0: 0, y0: 0, x1: 100, y1: 100, xm: 50, ym: 20, ms: 400 }]} onDone={() => {}} />)
+    expect(container.firstChild).toBeNull()
   })
 })

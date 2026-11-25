@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { getState, setState } from '../state/state'
 import { detectAndAnimateTransitions } from './gameTransitionEngine'
 import { getActiveFlights, clearFlights } from './flightManager'
 import { clearCardPositionRegistry, recordCardPosition } from './cardPositionRegistry'
@@ -20,7 +21,10 @@ const impactsOf = (kind: string) => getImpacts().filter((fx) => fx.kind === kind
 const bear = (id: string, extra: Partial<PermanentView> = {}) => makePermanent({ id, name: `Bear ${id}`, ...extra })
 
 describe('gameTransitionEngine: board wipe, face up, player counters, control', () => {
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16))
     clearCardPositionRegistry()
@@ -54,6 +58,7 @@ describe('gameTransitionEngine: board wipe, face up, player counters, control', 
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     vi.unstubAllGlobals()
     vi.useRealTimers()
     clearCardPositionRegistry()

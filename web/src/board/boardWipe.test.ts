@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getState, setState } from '../state/state'
 import { BOARD_WIPE_MIN, boardWipeDelay, boardWipeIds, clearBoardWipe, primeBoardWipe } from './boardWipe'
 import { clearCardPositionRegistry, recordCardPosition } from './cardPositionRegistry'
 import { WIPE_MS, WIPE_WAVE_LEAD, WIPE_WAVE_SPAN } from './impactFx'
@@ -60,7 +61,10 @@ describe('boardWipeIds', () => {
 })
 
 describe('primeBoardWipe', () => {
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     clearBoardWipe()
     clearCardPositionRegistry()
@@ -69,6 +73,7 @@ describe('primeBoardWipe', () => {
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     vi.useRealTimers()
     clearBoardWipe()
     clearCardPositionRegistry()

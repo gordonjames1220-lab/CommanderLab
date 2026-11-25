@@ -1,3 +1,4 @@
+import { getState, setState } from '../state/state'
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import StackZone from './StackZone'
@@ -708,7 +709,14 @@ describe('StackZone arriving spells', () => {
   const rectAt = (left: number, top: number, width = 100, height = 140) =>
     ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => {} }) as DOMRect
 
+  let prevEffects = false
+  beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
+  })
+
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     clearFlights()
   })
 

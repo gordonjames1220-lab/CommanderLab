@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getState, setState } from '../state/state'
 import { act, renderHook } from '@testing-library/react'
 import { useCombatHeld } from './useCombatHeld'
 import { clearCombatSnapshots, playDamageStrikes, primeCombatHolds } from './combatStrikes'
@@ -9,12 +10,16 @@ const view = (step: string): GameView =>
   makeGameView({ phase: 'COMBAT', step, combat: [{ attackers: ['a1'], blockers: [], defenderId: 'p-opp' }] as unknown as GameView['combat'] })
 
 describe('useCombatHeld', () => {
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     clearCombatSnapshots()
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     clearCombatSnapshots()
     vi.useRealTimers()
   })

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { getState, setState } from '../state/state'
 import { detectAndAnimateTransitions } from './gameTransitionEngine'
 import { getActiveFlights, clearFlights } from './flightManager'
 import { clearCardPositionRegistry, recordCardPosition } from './cardPositionRegistry'
@@ -29,7 +30,10 @@ function flightOf(name: string) {
 const center = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
 
 describe('gameTransitionEngine: piles and P/T (new table chips)', () => {
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16))
     clearCardPositionRegistry()
@@ -62,6 +66,7 @@ describe('gameTransitionEngine: piles and P/T (new table chips)', () => {
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     vi.unstubAllGlobals()
     clearCardPositionRegistry()
   })

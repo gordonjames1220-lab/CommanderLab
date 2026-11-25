@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { overlayRoot } from '../board/overlayRoot'
+import { fxMotionAllowed } from '../board/fx'
 import type { PriorityOrb } from './usePriorityOrbs'
 import './PriorityOrbLayer.css'
 
@@ -10,7 +11,7 @@ interface PriorityOrbLayerProps {
 }
 
 export default function PriorityOrbLayer({ orbs, onDone }: PriorityOrbLayerProps) {
-  if (orbs.length === 0) return null
+  if (orbs.length === 0 || !fxMotionAllowed()) return null
   return createPortal(
     orbs.map((orb) => (
       <div

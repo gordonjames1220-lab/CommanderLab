@@ -475,7 +475,7 @@ describe('persistence', () => {
 
   describe('fx settings persistence', () => {
     it('returns defaults when nothing is stored', () => {
-      expect(loadFxSettings()).toEqual({ effects: true, animationSpeed: 1 })
+      expect(loadFxSettings()).toEqual({ effects: false, animationSpeed: 1 })
     })
 
     it('saves and loads fx settings correctly', () => {
@@ -491,7 +491,14 @@ describe('persistence', () => {
 
     it('falls back to defaults for corrupt payloads', () => {
       mockStorage['mage-web-settings'] = '{not json'
-      expect(loadFxSettings()).toEqual({ effects: true, animationSpeed: 1 })
+      expect(loadFxSettings()).toEqual({ effects: false, animationSpeed: 1 })
+    })
+
+    it('defaults missing effects key to false while preserving explicit true', () => {
+      mockStorage['mage-web-settings'] = JSON.stringify({ animationSpeed: 1.5 })
+      expect(loadFxSettings()).toEqual({ effects: false, animationSpeed: 1.5 })
+      mockStorage['mage-web-settings'] = JSON.stringify({ effects: true, animationSpeed: 1.5 })
+      expect(loadFxSettings()).toEqual({ effects: true, animationSpeed: 1.5 })
     })
   })
 

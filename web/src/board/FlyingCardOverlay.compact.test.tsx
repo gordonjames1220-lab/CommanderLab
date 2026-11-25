@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getState, setState } from '../state/state'
 import { act } from 'react'
 import { cleanup, render } from '@testing-library/react'
 import FlyingCardOverlay from './FlyingCardOverlay'
@@ -28,8 +29,16 @@ async function renderOverlay() {
 }
 
 describe('FlyingCardOverlay with compact art-crop tiles', () => {
-  beforeEach(() => clearFlights())
-  afterEach(() => cleanup())
+  let prevEffects = false
+  beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
+    clearFlights()
+  })
+  afterEach(() => {
+    cleanup()
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
+  })
 
   it('leaves a compact tile as its landscape art crop, not the centre of the full card', async () => {
     startCardFlight(card, rect(1400, 500, 120, 90), rect(1300, 300, 60, 84), 300, undefined, {

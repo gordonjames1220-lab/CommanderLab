@@ -1,4 +1,5 @@
 import { useMemo, useRef, useSyncExternalStore } from 'react'
+import { fxEnabled } from './fx'
 import type { CardView } from '../net/types'
 
 /** Pause between one spell leaving the stack and the next one starting to resolve. */
@@ -171,14 +172,16 @@ export function useDisplayedStack(game: { stack?: Stack } | null, gameId: string
   const gameIdRef = useRef<string | null | undefined>(undefined)
   const next = game?.stack ?? EMPTY
   useMemo(() => {
-    if (!game || gameIdRef.current !== gameId) {
+    const enabled = fxEnabled()
+    if (!game || !enabled || gameIdRef.current !== gameId) {
       gameIdRef.current = gameId
-      prevRef.current = EMPTY
+      prevRef.current = !game || !enabled ? next : EMPTY
       resetStackHold()
     }
-    if (!game) return
+    if (!game || !enabled) return
     syncStackHold(prevRef.current, next)
     prevRef.current = next
   }, [game, next, gameId])
-  return useSyncExternalStore(subscribe, () => shown, () => shown)
+  const heldStack = useSyncExternalStore(subscribe, () => shown, () => shown)
+  return fxEnabled() ? heldStack : next
 }

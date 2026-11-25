@@ -1,3 +1,4 @@
+import { getState, setState } from '../state/state'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { detectAndAnimateTransitions } from './gameTransitionEngine'
 import { getActiveFlights, startCardFlight, clearFlights, CAST_FLIGHT_MS } from './flightManager'
@@ -18,7 +19,10 @@ const mockRect = (left: number, top: number, width = 80, height = 112): DOMRect 
   } as DOMRect)
 
 describe('gameTransitionEngine', () => {
+  let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     // rAF determinista sobre fake timers (doble rAF ≈ 32ms)
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) =>
@@ -79,8 +83,21 @@ describe('gameTransitionEngine', () => {
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     vi.unstubAllGlobals()
     clearCardPositionRegistry()
+  })
+
+  it('FX-1: schedules no animation timers or flights when effects are off', () => {
+    setState({ settings: { ...getState().settings, effects: false } })
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+    const rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame')
+    const alice1 = makePlayer({ playerId: 'p-alice', name: 'Alice', handCount: 3 })
+    const alice2 = makePlayer({ playerId: 'p-alice', name: 'Alice', handCount: 4 })
+    detectAndAnimateTransitions(makeGameView({ players: [alice1] }), makeGameView({ players: [alice2] }))
+    expect(setTimeoutSpy).not.toHaveBeenCalled()
+    expect(rafSpy).not.toHaveBeenCalled()
+    expect(getActiveFlights()).toHaveLength(0)
   })
 
   it('detects card draws from library to hand (opponent, uses handCount)', () => {

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { getState, setState } from '../state/state'
 import { render, cleanup } from '@testing-library/react'
 import FlyingCardOverlay from './FlyingCardOverlay'
 import { clearFlights, startCardFlight, CAST_FLIGHT_MS, ENTER_FLIGHT_MS } from './flightManager'
@@ -38,11 +39,15 @@ describe('FlyingCardOverlay', () => {
     toJSON: () => {},
   } as DOMRect
 
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.clearAllTimers()
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     cleanup()
   })
 
@@ -82,7 +87,10 @@ describe('FlyingCardOverlay retarget', () => {
     frames.splice(0).forEach((cb) => cb(0))
   }
 
+  let prevRetargetEffects = false
   beforeEach(() => {
+    prevRetargetEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     clearFlights()
     frames = []
     keyframeEffects = []
@@ -105,6 +113,7 @@ describe('FlyingCardOverlay retarget', () => {
 
   afterEach(() => {
     cleanup()
+    setState({ settings: { ...getState().settings, effects: prevRetargetEffects } })
     clearFlights()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -138,7 +147,10 @@ describe('FlyingCardOverlay lift', () => {
 
   let animated: Keyframe[][]
 
+  let prevLiftEffects = false
   beforeEach(() => {
+    prevLiftEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     clearFlights()
     animated = []
@@ -153,6 +165,7 @@ describe('FlyingCardOverlay lift', () => {
 
   afterEach(() => {
     cleanup()
+    setState({ settings: { ...getState().settings, effects: prevLiftEffects } })
     clearFlights()
     vi.useRealTimers()
     vi.restoreAllMocks()

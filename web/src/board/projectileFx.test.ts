@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getState, setState } from '../state/state'
 import { clearProjectiles, getProjectiles, projectileFlightMs, spawnProjectile } from './projectileFx'
 import { soundManager } from '../audio/soundManager'
 
@@ -14,12 +15,16 @@ describe('projectileFlightMs', () => {
 })
 
 describe('spawnProjectile', () => {
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     clearProjectiles()
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     vi.useRealTimers()
   })
 

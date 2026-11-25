@@ -1,3 +1,4 @@
+import { getState, setState } from '../state/state'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CardView } from '../net/types'
@@ -7,13 +8,26 @@ const card = (id: string) => ({ id, name: id }) as unknown as CardView
 const stackOf = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, card(id)]))
 
 describe('useDisplayedStack', () => {
+  let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     clearStackHold()
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     vi.useRealTimers()
+  })
+
+  it('FX-1: does not hold resolved spells when effects are off', () => {
+    setState({ settings: { ...getState().settings, effects: false } })
+    const { result, rerender } = renderHook(({ game }) => useDisplayedStack(game, 'g1'), {
+      initialProps: { game: { stack: stackOf('a', 'b') } },
+    })
+    rerender({ game: { stack: stackOf('b') } })
+    expect(Object.keys(result.current)).toEqual(['b'])
   })
 
   it('FX-7: keeps a spell that left the stack on display until its resolution is done', () => {
@@ -125,12 +139,16 @@ describe('useDisplayedStack', () => {
 })
 
 describe('enqueueStackResolve', () => {
+  let prevEffects2 = false
   beforeEach(() => {
+    prevEffects2 = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     clearStackHold()
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects2 } })
     vi.useRealTimers()
   })
 

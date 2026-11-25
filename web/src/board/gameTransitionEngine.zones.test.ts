@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getState, setState } from '../state/state'
 import { auraAttachments, detectAndAnimateTransitions, libraryTucks, mutateMerges } from './gameTransitionEngine'
 import { clearFlights, getActiveFlights } from './flightManager'
 import { clearCardPositionRegistry, recordCardPosition } from './cardPositionRegistry'
@@ -121,7 +122,10 @@ describe('gameTransitionEngine: library, command zone, auras and mutate', () => 
     for (const el of document.querySelectorAll(selector)) vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(rect)
   }
 
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16))
     clearCardPositionRegistry()
@@ -162,6 +166,7 @@ describe('gameTransitionEngine: library, command zone, auras and mutate', () => 
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     vi.unstubAllGlobals()
     vi.useRealTimers()
     clearCardPositionRegistry()

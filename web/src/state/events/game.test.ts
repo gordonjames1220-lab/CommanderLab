@@ -73,13 +73,17 @@ function readableGameView() {
 }
 
 describe('handleGameUpdate — GAME_INIT', () => {
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     clearFlights()
     setState({ phase: 'game', gameId: 'g-init', game: null })
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     clearFlights()
     vi.useRealTimers()
   })

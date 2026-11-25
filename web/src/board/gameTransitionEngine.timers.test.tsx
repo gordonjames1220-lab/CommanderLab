@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { getState, setState } from '../state/state'
 import { renderHook } from '@testing-library/react'
 import { useGameTransitions } from './gameTransitionEngine'
 import { announceBanner } from './feedbackFx'
@@ -27,7 +28,10 @@ const start = () => game({ phase: null, step: null })
 const turnStart = () => game({ phase: 'BEGINNING', step: 'UNTAP' })
 
 describe('useGameTransitions timers', () => {
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     clearFlights()
     clearCardPositionRegistry()
@@ -35,6 +39,7 @@ describe('useGameTransitions timers', () => {
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     vi.useRealTimers()
   })
 

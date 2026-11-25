@@ -1,3 +1,4 @@
+import { getState, setState } from '../state/state'
 import { describe, expect, it } from 'vitest'
 import { castFromPile, copiedSpellId, exileArrivals, flippedChanges, myHandReturns, opponentBounceIds, opponentHandReturns, playerCounterChanges, ptChangeLabel, ptChanges, turnedFaceUp, ultimatePlaneswalkerIds } from './gameTransitionEngine'
 import { passedDesignations } from './designationFx'
@@ -109,11 +110,17 @@ describe('hand returns', () => {
   const card = (id: string) => makeCard({ id, name: 'Eternal Witness' })
 
   it('reads a new card of my hand that was in my graveyard or exile as returned from that pile', () => {
+    const prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
+    try {
     const prevMe = makePlayer({ playerId: 'me', name: 'A', controlled: true, graveyard: { g: card('g') }, exile: { x: card('x') } })
     const prev = makeGameView({ players: [prevMe], myHand: {} })
     const next = makeGameView({ players: [{ ...prevMe, graveyard: {}, exile: {} }], myHand: { g: card('g'), x: card('x'), d: card('d') } })
     expect([...myHandReturns(prev, next)]).toEqual([['g', 'graveyard'], ['x', 'exile']])
     expect(myHandReturns(null, next).size).toBe(0)
+    } finally {
+      setState({ settings: { ...getState().settings, effects: prevEffects } })
+    }
   })
 
   it('reads an opponent graveyard card that went nowhere visible while their hand grew as returned', () => {

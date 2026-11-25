@@ -2,7 +2,7 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PlayerInfoBar from './PlayerInfoBar'
 import { setSetting } from '../state/store'
-import { setState } from '../state/state'
+import { getState, setState } from '../state/state'
 import { COUNTER_PULSE_MS } from '../board/useCounterPulse'
 import { makeGameView, makePlayer } from '../__fixtures__/gameViews'
 import type { PlayerView } from '../net/types'
@@ -15,13 +15,17 @@ function badge(container: HTMLElement, kind: string): HTMLElement | null {
 }
 
 describe('PlayerInfoBar player counters', () => {
+let prevEffects = false
   beforeEach(() => {
+    prevEffects = getState().settings.effects
+    setState({ settings: { ...getState().settings, effects: true } })
     vi.useFakeTimers()
     setSetting('gameUi', 'v1')
     setState({ game: makeGameView({ players: [base] }) })
   })
 
   afterEach(() => {
+    setState({ settings: { ...getState().settings, effects: prevEffects } })
     cleanup()
     vi.useRealTimers()
     setState({ game: null })

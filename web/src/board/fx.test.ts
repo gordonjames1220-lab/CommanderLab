@@ -30,12 +30,12 @@ describe('fx helpers', () => {
     expect(fxDuration(10)).toBe(60)
   })
 
-  it('FX-3: fxDuration ignores the effects switch and reduced motion', () => {
+  it('FX-1, FX-2: fxDuration returns 0 when effects are off or reduced motion is active', () => {
     setFx(false)
-    expect(fxDuration(400)).toBe(400)
+    expect(fxDuration(400)).toBe(0)
     setFx(true)
     setReducedMotion(true)
-    expect(fxDuration(400)).toBe(400)
+    expect(fxDuration(400)).toBe(0)
   })
 
   it('FX-3: fxMotionDuration keeps the scaled duration when motion is allowed', () => {
@@ -62,6 +62,12 @@ describe('fx helpers', () => {
   it('FX-1: fxOpacityDuration returns 0 only when effects are off', () => {
     setFx(false)
     expect(fxOpacityDuration(400)).toBe(0)
+  })
+
+  it('FX-1: applyFxRoot adds fx-off when effects are off by default', () => {
+    setFx(false, 1)
+    applyFxRoot()
+    expect(document.documentElement.classList.contains('fx-off')).toBe(true)
   })
 
   it('FX-1, FX-3: applyFxRoot mirrors the effects switch and speed on the root', () => {

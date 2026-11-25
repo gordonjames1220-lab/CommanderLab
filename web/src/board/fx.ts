@@ -17,7 +17,7 @@ export function getFxPrefs(): FxPrefs {
       speed: (FX_SPEEDS as readonly number[]).includes(settings.animationSpeed) ? settings.animationSpeed : 1,
     }
   } catch {
-    return { enabled: true, speed: 1 }
+    return { enabled: false, speed: 1 }
   }
 }
 
@@ -38,16 +38,20 @@ export function fxOpacityAllowed(): boolean {
   return fxEnabled()
 }
 
-export function fxDuration(ms: number): number {
+function scaleDuration(ms: number): number {
   return Math.max(60, Math.round(ms / getFxPrefs().speed))
 }
 
+export function fxDuration(ms: number): number {
+  return fxMotionAllowed() ? scaleDuration(ms) : 0
+}
+
 export function fxMotionDuration(ms: number): number {
-  return fxMotionAllowed() ? fxDuration(ms) : 0
+  return fxMotionAllowed() ? scaleDuration(ms) : 0
 }
 
 export function fxOpacityDuration(ms: number): number {
-  return fxOpacityAllowed() ? Math.min(fxDuration(ms), FX_OPACITY_MAX_MS) : 0
+  return fxOpacityAllowed() ? Math.min(scaleDuration(ms), FX_OPACITY_MAX_MS) : 0
 }
 
 /** Mirrors the effects settings on the document root: `fx-off` class (turns
