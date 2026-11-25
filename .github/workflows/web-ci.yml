@@ -165,7 +165,7 @@ jobs:
           ref: ${{ steps.fork-ref.outputs.ref }}
           path: xmage-fork
           fetch-depth: 1
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -388,7 +388,7 @@ jobs:
         with:
           path: Mage.Proxy/db
           key: xmage-proxy-db-${{ steps.fork.outputs.commit }}
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'

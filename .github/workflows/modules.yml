@@ -80,7 +80,7 @@ jobs:
           echo "XMage fork ref $FORK_REF resolved to $sha"
           echo "XMage fork \`$FORK_REF\`: \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Setup JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -199,7 +199,7 @@ jobs:
           echo "XDHS fork ref $XDHS_REF resolved to $sha"
           echo "XDHS fork \`$XDHS_REF\`: \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Setup JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
