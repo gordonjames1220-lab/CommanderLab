@@ -1,0 +1,144 @@
+/* Static right-side dock for 2x2 Pod mode: Stack (auto-shown while non-empty)
+   + collapsible Game Log + far-right [L] rail. Zero animations/transitions. */
+
+.pod-right-dock {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  height: 100%;
+  min-height: 0;
+  max-width: 48vw;
+  background: var(--ink-1);
+  border-left: 1px solid var(--line-3);
+  z-index: 25;
+}
+
+.pod-right-dock,
+.pod-right-dock *,
+.pod-right-dock *::before,
+.pod-right-dock *::after,
+html.fx-off .pod-right-dock,
+html.fx-off .pod-right-dock *,
+html.fx-off .pod-right-dock *::before,
+html.fx-off .pod-right-dock *::after {
+  animation: none;
+  transition: none;
+}
+
+.pod-dock-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--ink-1);
+  border-right: 1px solid var(--line-2);
+}
+
+.pod-stack-panel {
+  width: clamp(240px, 21vw, 310px);
+}
+
+.pod-stack-panel .stack-zone {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.pod-log-panel {
+  width: clamp(260px, 23vw, 330px);
+}
+
+.pod-log-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-1h) var(--sp-2) var(--sp-1h) var(--sp-3);
+  background: var(--ink-2);
+  border-bottom: 1px solid var(--line-2);
+  flex-shrink: 0;
+}
+
+.pod-log-panel-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold-300);
+}
+
+.pod-log-panel-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pod-log-rail {
+  width: var(--sp-6);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--sp-1) 0;
+  background: var(--ink-2);
+}
+
+.pod-log-rail .pod-log-toggle {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1h);
+  padding: var(--sp-2) var(--sp-0h);
+  border-radius: 0;
+  border: 0;
+  border-left: 2px solid transparent;
+  color: var(--fg-2);
+}
+
+.pod-log-rail .pod-log-toggle:hover {
+  color: var(--fg-hi);
+  background: var(--veil-1);
+}
+
+.pod-log-rail .pod-log-toggle.is-open {
+  color: var(--gold-300);
+  background: var(--gold-soft);
+  border-left-color: var(--gold-300);
+}
+
+.pod-log-rail-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--sp-4h);
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-xs);
+  border: 1px solid var(--line-2);
+  background: var(--ink-1);
+  color: var(--fg-1);
+  font-family: var(--font-display);
+  font-size: var(--fs-2xs);
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.pod-log-rail .pod-log-toggle.is-open .pod-log-rail-key {
+  border-color: var(--gold-line);
+  color: var(--gold-300);
+}
+
+.pod-log-rail-label {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-family: var(--font-display);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}

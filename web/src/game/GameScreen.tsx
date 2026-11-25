@@ -32,6 +32,7 @@ import GameStrip from './GameStrip'
 import { useChangeFlag } from './useChangeFlag'
 import GameDrawer, { DrawerToggles, type DrawerTab } from './GameDrawer'
 import SidePanel, { type SidePanelTab } from './SidePanel'
+import PodRightDock from './PodRightDock'
 import GameTopBar from './GameTopBar'
 import PhaseDial from './PhaseDial'
 import { ChromeActionsContext } from './chromeActions'
@@ -147,6 +148,7 @@ export default function GameScreen() {
   const v2 = settings.gameUi === 'v2'
   const [drawerTab, setDrawerTab] = useState<DrawerTab | null>(null)
   const [sidePanelTab, setSidePanelTab] = useState<SidePanelTab | null>(null)
+  const [podLogOpen, setPodLogOpen] = useState(false)
   const [deckOpen, setDeckOpen] = useState(false)
   const [stackFocus, setStackFocus] = useState<ReadonlySet<string> | null>(null)
   const [promptSlot, setPromptSlot] = useState<HTMLElement | null>(null)
@@ -156,17 +158,6 @@ export default function GameScreen() {
   const displayStack = useDisplayedStack(game, gameId)
   const stackCount = Object.keys(displayStack).length
   const prevStackCountRef = useRef(0)
-
-  useEffect(() => {
-    const prev = prevStackCountRef.current
-    prevStackCountRef.current = stackCount
-    if (v2) {
-      if (stackCount === 0 && prev > 0) setDeckOpen(false)
-      return
-    }
-    if (stackCount > 0 && prev === 0) setDrawerTab((cur) => cur ?? 'stack')
-    if (stackCount === 0 && prev > 0) setDrawerTab((cur) => (cur === 'stack' ? null : cur))
-  }, [stackCount, v2])
 
   useEffect(() => {
     if (liveGame) maybeAutoPass(liveGame)
@@ -385,6 +376,34 @@ export default function GameScreen() {
       : effectiveBoardLayout(settings.boardLayout, settings.boardLayoutManual ?? false, opps.length, totalPlayers)
   const isArenaLayout = effectiveLayout === 'arena'
   const isPodLayout = effectiveLayout === 'pod'
+  const podRightDock = !v2 && isPodLayout
+
+  useEffect(() => {
+    const prev = prevStackCountRef.current
+    prevStackCountRef.current = stackCount
+    if (v2) {
+      if (stackCount === 0 && prev > 0) setDeckOpen(false)
+      return
+    }
+    if (podRightDock) return
+    if (stackCount > 0 && prev === 0) setDrawerTab((cur) => cur ?? 'stack')
+    if (stackCount === 0 && prev > 0) setDrawerTab((cur) => (cur === 'stack' ? null : cur))
+  }, [stackCount, v2, podRightDock])
+
+  useEffect(() => {
+    if (!podRightDock) return
+    const handleLogKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key !== 'l' && e.key !== 'L') return
+      const target = e.target as HTMLElement | null
+      if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return
+      if (document.querySelector(SPACE_SHORTCUT_OFF_SELECTOR)) return
+      e.preventDefault()
+      setPodLogOpen((open) => !open)
+    }
+    window.addEventListener('keydown', handleLogKey)
+    return () => window.removeEventListener('keydown', handleLogKey)
+  }, [podRightDock])
   const seatLiveIds = liveOpponentIds(game?.players)
   const seatFocus = useSeatFocus(seatLiveIds, game)
   const seatPillsClickable = v2 && isArenaLayout && !isSpectator && seatLiveIds.length >= 2
@@ -436,6 +455,18 @@ export default function GameScreen() {
         )
   )
 
+  const stackZoneEl = (
+    <StackZone
+      stack={displayStack}
+      onCardClick={onTargetClick}
+      targetIds={new Set(targetIds)}
+      onResolveClick={onResolveClick}
+      canResolve={canPass}
+      players={game?.players}
+      myPlayerId={me?.playerId}
+    />
+  )
+
   const strip = (
     <GameStrip
       left={
@@ -461,6 +492,7 @@ export default function GameScreen() {
             onToggle={toggleLegacyDrawer}
             hasCommanders={hasCommanders}
             hasActiveMechanics={hasActiveMechanics}
+            exclude={podRightDock ? ['stack', 'log'] : undefined}
           />
           <GameMenu />
         </>
@@ -471,17 +503,7 @@ export default function GameScreen() {
             tab={activeDrawerTab}
             stackCount={stackCount}
             onClose={() => setDrawerTab(null)}
-            stack={
-              <StackZone
-                stack={displayStack}
-                onCardClick={onTargetClick}
-                targetIds={new Set(targetIds)}
-                onResolveClick={onResolveClick}
-                canResolve={canPass}
-                players={game?.players}
-                myPlayerId={me?.playerId}
-              />
-            }
+            stack={stackZoneEl}
           />
         )
       }
@@ -555,7 +577,7 @@ export default function GameScreen() {
               {dividerSlot && createPortal(strip, dividerSlot)}
             </>
           )}
-          <div className="game-body" ref={gameBodyRef} data-space-passes-priority="true">
+          <div className={`game-body${podRightDock ? ' has-pod-dock' : ''}`} ref={gameBodyRef} data-space-passes-priority="true">
             <div
               className="board-wrap"
               ref={boardWrapRef}
@@ -620,6 +642,14 @@ export default function GameScreen() {
                 action={dockAction}
               />
             </div>
+            {podRightDock && (
+              <PodRightDock
+                stack={stackZoneEl}
+                stackCount={stackCount}
+                logOpen={podLogOpen}
+                onToggleLog={() => setPodLogOpen((open) => !open)}
+              />
+            )}
             <CombatArrowsOverlay
               game={game}
               stackFocusIds={v2 ? stackFocus : null}

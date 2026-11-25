@@ -54,6 +54,10 @@ html.fx-off .game-turn.turn-glow, html.fx-off .game-topbar-turn-num.turn-glow {
   overflow: clip;
 }
 
+.game-body.has-pod-dock {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .board-wrap {
   min-width: 0;
   min-height: 0;

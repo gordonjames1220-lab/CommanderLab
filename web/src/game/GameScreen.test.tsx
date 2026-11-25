@@ -1,4 +1,4 @@
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GameScreen from './GameScreen'
 import { initialState, setState } from '../state/state'
@@ -213,5 +213,67 @@ describe('GameScreen', () => {
     const fourPlayer = show({ game: fourPlayerArena(), myPlayerId: 'p1', settings: { ...initialState.settings } })
     expect(fourPlayer.container.querySelector('[data-testid="pod-board"]')).not.toBeNull()
     expect(fourPlayer.container.querySelector('[data-testid="arena-board"]')).toBeNull()
+  })
+
+  it('docks Stack and collapsible Game Log in a static right-side panel outside Pod quadrants with L hotkey', async () => {
+    const spell = { id: 's-bolt', name: 'Lightning Bolt', cardTypes: ['INSTANT'], manaValue: 1 }
+    const withStack = { ...fourPlayerArena(), stack: { 's-bolt': spell } }
+    const { container, getByTestId, queryByTestId } = show({
+      game: withStack,
+      myPlayerId: 'p1',
+      settings: { ...initialState.settings },
+      log: [{ id: 1, time: 1_700_000_000_000, text: 'Alice casts Lightning Bolt', from: 'game', channel: 'game' }],
+    })
+
+    // Right dock sits in .game-body alongside .board-wrap (outside Pod quadrants)
+    const body = container.querySelector('.game-body')!
+    expect(body.classList.contains('has-pod-dock')).toBe(true)
+    const boardWrap = body.querySelector('.board-wrap')!
+    const dock = getByTestId('pod-right-dock')
+    expect(boardWrap.contains(dock)).toBe(false)
+    expect(body.contains(dock)).toBe(true)
+
+    // Stack appears docked without opening a floating GameDrawer over quadrants
+    expect(queryByTestId('game-drawer')).toBeNull()
+    expect(queryByTestId('drawer-tab-stack')).toBeNull()
+    expect(queryByTestId('drawer-tab-log')).toBeNull()
+    expect(getByTestId('pod-stack-panel').textContent).toContain('Lightning Bolt')
+
+    // Log starts collapsed in the far-right rail
+    expect(queryByTestId('pod-log-panel')).toBeNull()
+    expect(getByTestId('pod-log-toggle').getAttribute('aria-expanded')).toBe('false')
+
+    // Clicking the rail button opens ActionFeed inside pod-log-panel
+    fireEvent.click(getByTestId('pod-log-toggle'))
+    expect(getByTestId('pod-log-panel').textContent).toContain('Lightning Bolt')
+    expect(getByTestId('pod-log-toggle').getAttribute('aria-expanded')).toBe('true')
+
+    // L hotkey toggles the log panel (and ignores repeats)
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', repeat: true, bubbles: true }))
+    })
+    expect(queryByTestId('pod-log-panel')).not.toBeNull()
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }))
+    })
+    expect(queryByTestId('pod-log-panel')).toBeNull()
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'L', bubbles: true }))
+    })
+    expect(queryByTestId('pod-log-panel')).not.toBeNull()
+
+    // Stack disappears completely when empty
+    await act(async () => {
+      setState({ game: { ...fourPlayerArena(), stack: {} } } as never)
+    })
+    expect(queryByTestId('pod-stack-panel')).toBeNull()
+  })
+
+  it('does not mount pod-right-dock in 2-player Standard mode', () => {
+    const { queryByTestId, container } = show({ game: duel(), myPlayerId: 'p1', settings: { ...initialState.settings } })
+    expect(queryByTestId('pod-right-dock')).toBeNull()
+    expect(container.querySelector('.game-body')?.classList.contains('has-pod-dock')).toBe(false)
   })
 })
