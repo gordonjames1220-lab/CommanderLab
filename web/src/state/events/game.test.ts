@@ -356,4 +356,47 @@ describe('game log filtering and default mana mode sync', () => {
     expect(cmds.sendManaPaymentMode).toHaveBeenCalledWith('MANA_AUTO_PAYMENT_RESTRICTED_OFF', 'g-log')
     expect(cmds.sendManaPaymentMode).toHaveBeenCalledWith('USE_FIRST_MANA_ABILITY_OFF', 'g-log')
   })
+
+  it('pushes fast tabletop default phase stops on START_GAME and GAME_INIT', () => {
+    vi.mocked(cmds.updatePreferences).mockClear()
+    const expectedPhases = {
+      yourTurn: {
+        upkeep: false,
+        draw: false,
+        main1: true,
+        beginCombat: false,
+        endCombat: false,
+        main2: true,
+        endStep: false,
+      },
+      opponentTurn: {
+        upkeep: false,
+        draw: false,
+        main1: false,
+        beginCombat: false,
+        endCombat: false,
+        main2: false,
+        endStep: true,
+      },
+    }
+
+    handleMessage({
+      type: 'event',
+      method: 'START_GAME',
+      messageId: 1,
+      objectId: 'g-stops-start',
+      data: { gameId: 'g-stops-start', tableName: 'Pod' },
+    } as never)
+    expect(cmds.updatePreferences).toHaveBeenCalledWith(expect.objectContaining({ phases: expectedPhases }))
+
+    vi.mocked(cmds.updatePreferences).mockClear()
+    handleMessage({
+      type: 'event',
+      method: 'GAME_INIT',
+      messageId: 2,
+      objectId: 'g-stops-start',
+      data: { gameView: readableGameView() },
+    } as never)
+    expect(cmds.updatePreferences).toHaveBeenCalledWith(expect.objectContaining({ phases: expectedPhases }))
+  })
 })

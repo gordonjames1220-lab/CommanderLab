@@ -2,7 +2,7 @@ import type { PhaseStops } from '../net/commands'
 import { normalizePrioritySound, type PrioritySoundMode } from '../audio/prioritySound'
 import type { DeckJson } from '../net/types'
 import type { ConstructState, DraftState } from './slices/limited'
-import { mergePhaseStops } from '../game/phaseStops'
+import { DEFAULT_PHASE_STOPS, mergePhaseStops } from '../game/phaseStops'
 import { normalizeDeckStacksScale } from '../decks/stacksScale'
 
 export interface ConnectionInfo {
@@ -741,11 +741,13 @@ export function saveNotificationAsked() {
   } catch {}
 }
 
+export { DEFAULT_PHASE_STOPS }
+
 export const PHASE_STOPS_KEY = 'mage-web-phase-stops'
 export function loadPhaseStops(): PhaseStops {
   const parsed = readJson<unknown>(PHASE_STOPS_KEY)
   if (parsed) return mergePhaseStops(parsed)
-  return mergePhaseStops(null)
+  return mergePhaseStops(DEFAULT_PHASE_STOPS)
 }
 
 export function savePhaseStops(stops: PhaseStops) {

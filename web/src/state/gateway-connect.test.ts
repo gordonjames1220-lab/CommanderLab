@@ -278,4 +278,39 @@ describe('doConnect — intentos concurrentes', () => {
       expect(loadResumeToken(conn)).toBeNull()
     })
   })
+
+  it('pushes fast tabletop default phase stops immediately upon login before awaiting room chat', async () => {
+    let resolveChat!: (id: string) => void
+    vi.mocked(cmds.getRoomChatId).mockImplementation(() => new Promise<string>((r) => { resolveChat = r }))
+    const done = doConnect('localhost', 8787, 'localhost', 17171, 'u', 'p')
+    FakeWebSocket.instances[0].triggerOpen()
+    await vi.advanceTimersByTimeAsync(100)
+
+    expect(cmds.updatePreferences).toHaveBeenCalledTimes(1)
+    expect(cmds.updatePreferences).toHaveBeenCalledWith(expect.objectContaining({
+      phases: {
+        yourTurn: {
+          upkeep: false,
+          draw: false,
+          main1: true,
+          beginCombat: false,
+          endCombat: false,
+          main2: true,
+          endStep: false,
+        },
+        opponentTurn: {
+          upkeep: false,
+          draw: false,
+          main1: false,
+          beginCombat: false,
+          endCombat: false,
+          main2: false,
+          endStep: true,
+        },
+      },
+    }))
+
+    resolveChat('room-1')
+    await done
+  })
 })

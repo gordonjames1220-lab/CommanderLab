@@ -14,6 +14,7 @@ vi.mock('../net/commands', () => ({
   removeTable: vi.fn().mockResolvedValue(null),
   startMatch: vi.fn().mockResolvedValue(null),
   sendPlayerAction: vi.fn().mockResolvedValue(null),
+  updatePreferences: vi.fn().mockResolvedValue(null),
 }))
 
 beforeEach(() => {

@@ -140,9 +140,12 @@ describe('SettingsModal', () => {
     const block = screen.getByTestId('settings-phase-stops')
     const btns = block.querySelectorAll('.phase-stop-btn')
     expect(btns).toHaveLength(14)
-    for (const b of Array.from(btns)) {
-      expect(b.classList.contains('active')).toBe(true)
-    }
+    expect(Array.from(btns).filter((b) => b.classList.contains('active'))).toHaveLength(3)
+    expect(screen.getByTestId('settings-stop-your-main1').classList.contains('active')).toBe(true)
+    expect(screen.getByTestId('settings-stop-your-main2').classList.contains('active')).toBe(true)
+    expect(screen.getByTestId('settings-stop-your-upkeep').classList.contains('active')).toBe(false)
+    expect(screen.getByTestId('settings-stop-opp-endStep').classList.contains('active')).toBe(true)
+    expect(screen.getByTestId('settings-stop-opp-main1').classList.contains('active')).toBe(false)
     const head = block.querySelector('.phase-stop-head') as HTMLElement
     expect(Array.from(head.querySelectorAll('.phase-stop-head-code')).map((c) => c.textContent)).toEqual(['UP', 'DR', 'M1', 'BC', 'EC', 'M2', 'ET'])
     expect(within(head).getByText(t('game', 'step_upkeep'))).toBeTruthy()

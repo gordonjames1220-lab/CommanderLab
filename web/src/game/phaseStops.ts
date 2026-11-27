@@ -27,9 +27,22 @@ function allTrue(): Record<string, boolean> {
   return out
 }
 
-export const DEFAULT_PHASE_STOPS: PhaseStops = {
+function allFalse(): Record<string, boolean> {
+  const out: Record<string, boolean> = {}
+  for (const p of PHASES) out[p.key] = false
+  return out
+}
+
+/** Server stops sent while client-side smart stops decide per priority window. */
+export const ALL_PHASE_STOPS: PhaseStops = {
   yourTurn: allTrue(),
   opponentTurn: allTrue(),
+}
+
+/** Fast tabletop defaults: your Main 1 & Main 2, plus opponents' End Step. */
+export const DEFAULT_PHASE_STOPS: PhaseStops = {
+  yourTurn: { ...allFalse(), main1: true, main2: true },
+  opponentTurn: { ...allFalse(), endStep: true },
 }
 
 export function clonePhaseStops(stops: PhaseStops): PhaseStops {
@@ -37,7 +50,7 @@ export function clonePhaseStops(stops: PhaseStops): PhaseStops {
 }
 
 export function serverPhaseStops(smartStops: boolean, stops: PhaseStops): PhaseStops {
-  return clonePhaseStops(smartStops ? DEFAULT_PHASE_STOPS : stops)
+  return clonePhaseStops(smartStops ? ALL_PHASE_STOPS : stops)
 }
 
 export function togglePhaseStop(stops: PhaseStops, turn: PhaseTurn, key: string): PhaseStops {

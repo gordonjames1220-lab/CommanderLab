@@ -1,5 +1,5 @@
-import { render } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PhaseStopSelector from './PhaseStopSelector'
 import { reset } from '../state/store'
 import { t, setLanguage } from '../i18n'
@@ -9,6 +9,7 @@ vi.mock('../net/commands', () => ({
 }))
 
 describe('PhaseStopSelector', () => {
+  afterEach(cleanup)
   beforeEach(() => {
     reset()
     vi.clearAllMocks()
@@ -37,11 +38,15 @@ describe('PhaseStopSelector', () => {
     expect(allBtns.length).toBe(14)
   })
 
-  it('default state has every stop on (your turn and opponent turn)', () => {
-    const { container } = render(<PhaseStopSelector />)
+  it('default state enables M1 and M2 on your turn and ET on opponent turn', () => {
+    const { container, getByTestId } = render(<PhaseStopSelector />)
     const btns = container.querySelectorAll('.phase-stop-btn')
     const activeCount = Array.from(btns).filter((b) => b.classList.contains('active')).length
-    // 7 active per row × 2 rows = 14
-    expect(activeCount).toBe(14)
+    expect(activeCount).toBe(3)
+    expect(getByTestId('session-stop-your-main1').classList.contains('active')).toBe(true)
+    expect(getByTestId('session-stop-your-main2').classList.contains('active')).toBe(true)
+    expect(getByTestId('session-stop-your-upkeep').classList.contains('active')).toBe(false)
+    expect(getByTestId('session-stop-opp-endStep').classList.contains('active')).toBe(true)
+    expect(getByTestId('session-stop-opp-main1').classList.contains('active')).toBe(false)
   })
 })

@@ -85,6 +85,7 @@ async function relogin(g: Gateway, conn: ConnectionInfo, attempt: number, epoch:
       addLog('conexión', 'sesión reanudada sin pérdida de eventos')
       return
     }
+    pushServerPreferences()
     restoreLimited()
     resumeActiveGame()
     return
@@ -125,6 +126,7 @@ export function handleServerLink(msg: ServerLinkEnvelope): void {
     case 'restored':
       addLog('conexión', 'enlace con el servidor restaurado')
       setState({ link: 'ok', linkAttempt: 0, error: null })
+      pushServerPreferences()
       restoreLimited()
       resumeActiveGame()
       break
@@ -325,6 +327,7 @@ async function runConnect(
     if (!isAttached(res.data)) resetGameEventOrder()
     setState({ phase: 'lobby', connecting: false, error: null, conn })
     saveConn(conn)
+    pushServerPreferences()
     if (isResumed(res.data)) addLog('conexión', 'recarga: eventos perdidos reproducidos desde el proxy')
     // the replay carries what happened meanwhile, but this page has no board: rejoin for the state + prompt
     restoreLimited()
@@ -332,7 +335,6 @@ async function runConnect(
     const chatId = await cmds.getRoomChatId()
     if (stale()) return
     setState({ roomChatId: chatId ?? null })
-    pushServerPreferences()
   } else {
     // final failure: the retries ran out with the server still holding the old session, which
     // no amount of waiting-here fixes — the user needs to know what to do (wait it out, close

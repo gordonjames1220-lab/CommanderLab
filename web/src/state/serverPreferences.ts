@@ -21,5 +21,5 @@ export function serverPreferences(settings: AppState['settings']): ServerPrefere
  * and a call with only that flag reset the stops to the engine defaults.
  */
 export function pushServerPreferences(settings: AppState['settings'] = getState().settings): void {
-  void cmds.updatePreferences(serverPreferences(settings))
+  void Promise.resolve(cmds.updatePreferences(serverPreferences(settings))).catch(() => {})
 }

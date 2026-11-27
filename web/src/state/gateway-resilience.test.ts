@@ -16,6 +16,7 @@ vi.mock('../net/commands', async (importOriginal) => {
     getGameChatId: vi.fn(),
     joinDraft: vi.fn(),
     joinTournament: vi.fn(),
+    updatePreferences: vi.fn(),
   }
 })
 
@@ -42,6 +43,7 @@ describe('session resilience', () => {
     vi.mocked(cmds.getGameChatId).mockReset().mockResolvedValue('chat-1')
     vi.mocked(cmds.joinDraft).mockReset().mockResolvedValue({ ok: true } as never)
     vi.mocked(cmds.joinTournament).mockReset().mockResolvedValue({ ok: true } as never)
+    vi.mocked(cmds.updatePreferences).mockReset().mockResolvedValue({ ok: true } as never)
   })
 
   afterEach(() => {
@@ -147,6 +149,23 @@ describe('session resilience', () => {
     handleServerLink({ type: 'serverLink', state: 'failed', reason: 'superseded' })
     expect(getState().error).toBeTruthy()
     expect(getState().error).not.toBe(generic)
+  })
+
+  it('pushes fast tabletop default phase stops on non-resumed re-login and serverLink restore', async () => {
+    const g = attachStub()
+    setState({ conn, phase: 'game', gameId: 'g1' } as never)
+    vi.mocked(cmds.connect).mockResolvedValue({ ok: true, data: { attached: false, resumed: false } } as never)
+    await g.events.onOpen?.()
+
+    const expectedDefaults = {
+      yourTurn: { upkeep: false, draw: false, main1: true, beginCombat: false, endCombat: false, main2: true, endStep: false },
+      opponentTurn: { upkeep: false, draw: false, main1: false, beginCombat: false, endCombat: false, main2: false, endStep: true },
+    }
+    expect(cmds.updatePreferences).toHaveBeenCalledWith(expect.objectContaining({ phases: expectedDefaults }))
+
+    vi.mocked(cmds.updatePreferences).mockClear()
+    handleServerLink({ type: 'serverLink', state: 'restored', attempt: 1 })
+    expect(cmds.updatePreferences).toHaveBeenCalledWith(expect.objectContaining({ phases: expectedDefaults }))
   })
 
   it('serverLink frames reach the handler through the gateway', () => {

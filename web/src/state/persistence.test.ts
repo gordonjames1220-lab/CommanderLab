@@ -682,35 +682,56 @@ describe('persistence', () => {
   })
 
   describe('phase stops persistence', () => {
-    it('returns all-true defaults when nothing is stored', () => {
+    it('returns fast tabletop defaults (M1/M2 on your turn, ET on opponent turn) when nothing is stored', () => {
       const stops = loadPhaseStops()
-      for (const turn of ['yourTurn', 'opponentTurn'] as const) {
-        for (const key of ['upkeep', 'draw', 'main1', 'beginCombat', 'endCombat', 'main2', 'endStep']) {
-          expect(stops[turn][key]).toBe(true)
-        }
-      }
+      expect(stops).toEqual({
+        yourTurn: {
+          upkeep: false,
+          draw: false,
+          main1: true,
+          beginCombat: false,
+          endCombat: false,
+          main2: true,
+          endStep: false,
+        },
+        opponentTurn: {
+          upkeep: false,
+          draw: false,
+          main1: false,
+          beginCombat: false,
+          endCombat: false,
+          main2: false,
+          endStep: true,
+        },
+      })
     })
 
     it('saves and loads phase stops correctly', () => {
       const stops = loadPhaseStops()
       stops.yourTurn.main1 = false
       stops.opponentTurn.endStep = false
+      stops.yourTurn.upkeep = true
       savePhaseStops(stops)
       expect(loadPhaseStops()).toEqual(stops)
     })
 
-    it('merges partial payloads over the defaults', () => {
-      mockStorage['mage-web-phase-stops'] = JSON.stringify({ yourTurn: { main1: false } })
+    it('merges partial payloads over the fast tabletop defaults', () => {
+      mockStorage['mage-web-phase-stops'] = JSON.stringify({ yourTurn: { main1: false }, opponentTurn: { upkeep: true } })
       const stops = loadPhaseStops()
       expect(stops.yourTurn.main1).toBe(false)
-      expect(stops.yourTurn.upkeep).toBe(true)
-      expect(stops.opponentTurn.main1).toBe(true)
+      expect(stops.yourTurn.main2).toBe(true)
+      expect(stops.yourTurn.upkeep).toBe(false)
+      expect(stops.opponentTurn.upkeep).toBe(true)
+      expect(stops.opponentTurn.endStep).toBe(true)
+      expect(stops.opponentTurn.main1).toBe(false)
     })
 
     it('falls back to defaults for corrupt payloads', () => {
       mockStorage['mage-web-phase-stops'] = '{invalid json'
       expect(loadPhaseStops()).toEqual(loadPhaseStops())
-      expect(loadPhaseStops().yourTurn.upkeep).toBe(true)
+      expect(loadPhaseStops().yourTurn.main1).toBe(true)
+      expect(loadPhaseStops().yourTurn.upkeep).toBe(false)
+      expect(loadPhaseStops().opponentTurn.endStep).toBe(true)
     })
   })
 

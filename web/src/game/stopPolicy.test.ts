@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decideStop } from './stopPolicy'
-import { PHASES, DEFAULT_PHASE_STOPS, clonePhaseStops, serverPhaseStops } from './phaseStops'
+import { PHASES, ALL_PHASE_STOPS, DEFAULT_PHASE_STOPS, clonePhaseStops, serverPhaseStops } from './phaseStops'
 import { makeGameView, makePlayer } from '../__fixtures__/gameViews'
 import landDropFrame from '../../fixtures/recorded/land-drop.json'
 import dayNightFrame from '../../fixtures/recorded/day-night.json'
@@ -76,7 +76,7 @@ describe('decideStop', () => {
 
 describe('serverPhaseStops', () => {
   it('keeps every server stop on while smart stops decide, so the engine never skips a main phase on its own', () => {
-    expect(serverPhaseStops(true, noStops())).toEqual(DEFAULT_PHASE_STOPS)
+    expect(serverPhaseStops(true, noStops())).toEqual(ALL_PHASE_STOPS)
   })
 
   it('hands the user stops to the engine when smart stops are off', () => {
@@ -85,9 +85,18 @@ describe('serverPhaseStops', () => {
     expect(serverPhaseStops(false, custom)).toEqual(custom)
   })
 
+  it('defaults to M1/M2 on your turn and ET on opponent turn when smart stops are off', () => {
+    const out = serverPhaseStops(false, clonePhaseStops(DEFAULT_PHASE_STOPS))
+    expect(out.yourTurn.main1).toBe(true)
+    expect(out.yourTurn.main2).toBe(true)
+    expect(out.yourTurn.upkeep).toBe(false)
+    expect(out.opponentTurn.endStep).toBe(true)
+    expect(out.opponentTurn.main1).toBe(false)
+  })
+
   it('returns an independent copy', () => {
     const out = serverPhaseStops(true, noStops())
     out.yourTurn.main1 = false
-    expect(DEFAULT_PHASE_STOPS.yourTurn.main1).toBe(true)
+    expect(ALL_PHASE_STOPS.yourTurn.main1).toBe(true)
   })
 })

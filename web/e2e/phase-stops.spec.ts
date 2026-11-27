@@ -48,7 +48,9 @@ test.describe('Phase stops', { tag: '@phasestops' }, () => {
       await page.getByTestId('open-settings').click()
       await page.getByTestId('settings-nav-gameplay').click()
       await expect(page.getByTestId('settings-stop-your-main1')).not.toHaveClass(/active/)
-      await expect(page.getByTestId('settings-stop-opp-main1')).toHaveClass(/active/)
+      await expect(page.getByTestId('settings-stop-your-main2')).toHaveClass(/active/)
+      await expect(page.getByTestId('settings-stop-opp-endStep')).toHaveClass(/active/)
+      await expect(page.getByTestId('settings-stop-opp-main1')).not.toHaveClass(/active/)
     })
   })
 
@@ -70,8 +72,10 @@ test.describe('Phase stops', { tag: '@phasestops' }, () => {
       await expect.poll(() => PHASE_PREFS.length, { timeout: 5000 }).toBeGreaterThan(0)
       const seeded = PHASE_PREFS[PHASE_PREFS.length - 1] as { yourTurn: Record<string, boolean>; opponentTurn: Record<string, boolean> }
       expect(seeded.yourTurn.main1).toBe(false)
-      expect(seeded.yourTurn.upkeep).toBe(true)
-      expect(seeded.opponentTurn.main1).toBe(true)
+      expect(seeded.yourTurn.main2).toBe(true)
+      expect(seeded.yourTurn.upkeep).toBe(false)
+      expect(seeded.opponentTurn.endStep).toBe(true)
+      expect(seeded.opponentTurn.main1).toBe(false)
 
       // board -> Settings: the change is saved and pushed to the running game
       const m1 = page.getByTestId('phase-bar-step-PRECOMBAT_MAIN')

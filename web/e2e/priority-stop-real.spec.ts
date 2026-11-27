@@ -72,11 +72,18 @@ test(
     // --- Configurar phaseStops por la UI REAL del PhaseBar --------------------
     // Deja SOLO "mi upkeep" marcado para detenerse; apaga todo lo demás (mi
     // turno y el del rival) para que el engine autopase en silencio el resto.
+    if ((await page.getByTestId('phase-bar-step-UPKEEP').locator('.stop-dot-you').count()) === 0) {
+      await page.getByTestId('phase-bar-step-UPKEEP').click()
+    }
     for (const step of YOUR_TURN_OFF) {
-      await page.getByTestId(`phase-bar-step-${step}`).click()
+      if ((await page.getByTestId(`phase-bar-step-${step}`).locator('.stop-dot-you').count()) > 0) {
+        await page.getByTestId(`phase-bar-step-${step}`).click()
+      }
     }
     for (const step of ALL_STOP_STEPS) {
-      await page.getByTestId(`phase-bar-step-${step}`).click({ modifiers: ['Shift'] })
+      if ((await page.getByTestId(`phase-bar-step-${step}`).locator('.stop-dot-opp').count()) > 0) {
+        await page.getByTestId(`phase-bar-step-${step}`).click({ modifiers: ['Shift'] })
+      }
     }
     await expect
       .poll(() => page.evaluate(() => (globalThis as any).__mageStore?.getState?.()?.settings?.phaseStops))

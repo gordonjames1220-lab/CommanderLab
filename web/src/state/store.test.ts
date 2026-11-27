@@ -134,7 +134,7 @@ describe('handleMessage', () => {
     vi.mocked(updatePreferences).mockClear()
     const next = togglePhaseStop(getState().settings.phaseStops, 'yourTurn', 'upkeep')
     setSetting('phaseStops', next)
-    expect(loadPhaseStops().yourTurn.upkeep).toBe(false)
+    expect(loadPhaseStops().yourTurn.upkeep).toBe(true)
     expect(updatePreferences).toHaveBeenCalledWith({ phases: next, confirmEmptyManaPool: getState().settings.manaPayment.confirmEmptyPool, appearance: expect.any(String) })
     setSetting('phaseStops', clonePhaseStops(DEFAULT_PHASE_STOPS))
   })
@@ -914,20 +914,20 @@ describe('phaseStops', () => {
     vi.clearAllMocks()
   })
 
-  it('has every default phase stop enabled', () => {
+  it('defaults to fast tabletop phase stops (M1, M2 on your turn; ET on opponent turn)', () => {
     const stops = getState().settings.phaseStops
-    for (const key of ['upkeep', 'draw', 'main1', 'beginCombat', 'endCombat', 'main2', 'endStep']) {
-      expect(stops.yourTurn[key]).toBe(true)
-      expect(stops.opponentTurn[key]).toBe(true)
-    }
+    expect(stops).toEqual({
+      yourTurn: { upkeep: false, draw: false, main1: true, beginCombat: false, endCombat: false, main2: true, endStep: false },
+      opponentTurn: { upkeep: false, draw: false, main1: false, beginCombat: false, endCombat: false, main2: false, endStep: true },
+    })
   })
 
   it('default phase stops are independent for your turn and opponent turn', () => {
     const stops = getState().settings.phaseStops
     const toggled = togglePhaseStop(stops, 'opponentTurn', 'main1')
-    expect(toggled.opponentTurn.main1).toBe(false)
+    expect(toggled.opponentTurn.main1).toBe(true)
     expect(toggled.yourTurn.main1).toBe(true)
-    expect(stops.opponentTurn.main1).toBe(true)
+    expect(stops.opponentTurn.main1).toBe(false)
   })
 })
 
