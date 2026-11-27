@@ -40,6 +40,7 @@ describe('waitingState', () => {
 
   it('keeps only a real countdown and keys on step and stack', () => {
     expect(waitingState(makeGameView({ players: [me(), ana(true, 95)] }), null)?.timeLeftSecs).toBe(95)
+    expect(waitingState(makeGameView({ priorityTime: 0, players: [me(), ana(true, 95)] }), null)?.timeLeftSecs).toBeNull()
     expect(waitingState(makeGameView({ players: [me(), ana(true, UNLIMITED_TIME)] }), null)?.timeLeftSecs).toBeNull()
     const a = waitingState(makeGameView({ players: [me(), ana(true)], step: 'UPKEEP' }), null)!.key
     const b = waitingState(makeGameView({ players: [me(), ana(true)], step: 'DRAW' }), null)!.key

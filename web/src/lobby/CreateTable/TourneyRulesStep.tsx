@@ -20,7 +20,10 @@ function RulesPanel({ id, title, children }: { id: string; title: string; childr
 /** The Rules step: the options the proxy applies to a tournament, in matches, draft rules and access panels; the rare ones folded into Advanced. */
 export default function TourneyRulesStep({ form }: { form: CreateTableForm }) {
   const { t } = useTranslation()
-  const changed = form.rollbackTurnsAllowed ? 0 : 1
+  const changed =
+    (form.rollbackTurnsAllowed ? 0 : 1) +
+    (form.timeLimit !== 'NONE' ? 1 : 0) +
+    (form.bufferTime !== 'NONE' ? 1 : 0)
 
   return (
     <div className="create-tab-content trn-rules">
@@ -28,8 +31,6 @@ export default function TourneyRulesStep({ form }: { form: CreateTableForm }) {
         <div className="trn-rules-col">
           <RulesPanel id="trn-rules-matches" title={t('lobby', 'trn_e_panel_matches')}>
             <WinsField form={form} />
-            <TimeLimitField form={form} />
-            <BufferTimeField form={form} />
           </RulesPanel>
 
           {form.isDraftLimited && (
@@ -63,6 +64,10 @@ export default function TourneyRulesStep({ form }: { form: CreateTableForm }) {
         </summary>
         <div className="trn-advanced-body">
           {!form.isDraftLimited && <GameTypeField form={form} />}
+          <div className="create-grid-2col">
+            <TimeLimitField form={form} />
+            <BufferTimeField form={form} />
+          </div>
           <RollbackField form={form} />
         </div>
       </details>

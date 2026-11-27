@@ -20,6 +20,7 @@ import {
   DEFAULT_TOURNAMENT_TYPES,
   DEFAULT_DRAFT_CUBES,
   DEFAULT_DRAFT_TOURNAMENT_TYPE,
+  DEFAULT_TIME_LIMIT,
   DEFAULT_TOURNAMENT_SEATS,
   HUMAN_SEAT,
   SIM_SEAT,
@@ -249,7 +250,7 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
   }
 
   // Timing tab
-  const [timeLimit, setTimeLimit] = useState('MIN__25')
+  const [timeLimit, setTimeLimit] = useState(DEFAULT_TIME_LIMIT)
   const [bufferTime, setBufferTime] = useState('NONE')
   const [freeMulligans, setFreeMulligans] = useState(0)
   const [mulliganType, setMulliganType] = useState('GAME_DEFAULT')

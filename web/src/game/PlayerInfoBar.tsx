@@ -282,8 +282,9 @@ export default function PlayerInfoBar({
     ? game.activePlayerId === player.playerId
     : !!player.isActive
   const timeLeft = useTickingTimer(player.priorityTimeLeftSecs, hasPriority)
-  const unlimitedTime = isUnlimitedTime(player.priorityTimeLeftSecs)
-  const hasTimer = !unlimitedTime && ((player.priorityTimeLeftSecs != null && player.priorityTimeLeftSecs > 0) || !!player.timerActive)
+  const gameUntimed = game != null && (game.priorityTime <= 0 || isUnlimitedTime(game.priorityTime))
+  const unlimitedTime = gameUntimed || isUnlimitedTime(player.priorityTimeLeftSecs)
+  const hasTimer = !unlimitedTime && player.priorityTimeLeftSecs != null && player.priorityTimeLeftSecs > 0
   const isTimeLow = hasTimer && timeLeft > 0 && timeLeft <= 30
   const timerTier = !isTimeLow ? '' : timeLeft <= 5 ? 'critical' : timeLeft <= 10 ? 'urgent' : 'warn'
   const [turnStarted, clearTurnStarted] = useChangeFlag(isTurnActive)

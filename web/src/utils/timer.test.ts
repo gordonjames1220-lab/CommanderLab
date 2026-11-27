@@ -31,6 +31,7 @@ describe('timer utility', () => {
 
     it('detects the server no-time-limit sentinel (Integer.MAX_VALUE)', () => {
       expect(isUnlimitedTime(UNLIMITED_TIME)).toBe(true)
+      expect(isUnlimitedTime(2147483)).toBe(true)
       expect(isUnlimitedTime(3600)).toBe(false)
       expect(isUnlimitedTime(0)).toBe(false)
       expect(isUnlimitedTime(null)).toBe(false)

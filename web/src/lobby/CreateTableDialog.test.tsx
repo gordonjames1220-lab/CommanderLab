@@ -379,7 +379,7 @@ describe('CreateTableDialog', () => {
           skillLevel: 'CASUAL',
           rated: false,
           rollbackTurnsAllowed: true,
-          timeLimit: 'MIN__25',
+          timeLimit: 'NONE',
           isSingleMultiplayerGame: true,
           playerTypes: ['HUMAN', 'HUMAN', 'HUMAN', 'HUMAN'],
         }),
@@ -839,7 +839,7 @@ describe('CreateTableDialog: tournament summary and rules', () => {
       'Campeón',
     ])
     expect(summaryFact('Plazas')).toBe('8 · tú + 7 libres')
-    expect(summaryFact('Reloj por jugador')).toBe('25 minutos')
+    expect(summaryFact('Reloj por jugador')).toBe('Sin reloj')
     expect(summaryFact('Acceso')).toBe('Abierto · con espectadores')
     expect(summaryFact('Puntuable')).toBe('No')
   })
@@ -916,6 +916,7 @@ describe('CreateTableDialog: tournament summary and rules', () => {
     goToStep('Reglas')
 
     fireEvent.click(screen.getByRole('tab', { name: 'Bo5' }))
+    advanced().open = true
     pick(screen.getByLabelText(/Reloj de Prioridad por Jugador/), '30 Minutos')
     pick(screen.getByLabelText(/Buffer de tiempo/), '10 Segundos')
     pick(screen.getByLabelText(/Tiempo de construcción/), '25 minutos')
@@ -930,7 +931,6 @@ describe('CreateTableDialog: tournament summary and rules', () => {
     fireEvent.click(screen.getByText(/Permitir Espectadores/))
     fireEvent.change(screen.getByLabelText(/Usuarios vetados/), { target: { value: 'bob, ana' } })
 
-    advanced().open = true
     fireEvent.click(screen.getByText(/Permitir Rebobinar/))
 
     goToStep('Plazas')
@@ -974,6 +974,9 @@ describe('CreateTableDialog: tournament summary and rules', () => {
     expect(screen.queryAllByText(/Mulligans Gratuitos/).length).toBeGreaterThan(0)
     expect(screen.queryAllByText(/Tipo de Mulligan/).length).toBeGreaterThan(0)
     expect(screen.queryAllByText(/Rango de Influencia/).length).toBeGreaterThan(0)
+    const timingAdv = document.querySelector('[data-testid="match-timing-advanced"]') as HTMLDetailsElement
+    expect(timingAdv).not.toBeNull()
+    expect(timingAdv.open).toBe(false)
     goToStep('Restricciones')
     expect(screen.queryAllByText(/Potencia EDH/).length).toBeGreaterThan(0)
   })

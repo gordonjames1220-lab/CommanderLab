@@ -245,3 +245,49 @@ describe('LBY-32: one deck issues dialog per deck of a create', () => {
     expect(requestDeckValidation).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('untimed createTable NONE default and fallback', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('sends timeLimit: NONE by default and falls back to MIN__90 if server rejects NONE', async () => {
+    vi.mocked(cmds.createTable)
+      .mockResolvedValueOnce({ ok: false, error: 'MatchTimeLimit NONE is not allowed on this server' } as never)
+      .mockResolvedValueOnce({ ok: true, data: { tableId: 't-fallback' } } as never)
+    vi.mocked(cmds.joinTable).mockResolvedValue({ ok: true } as never)
+    const handlers = io()
+
+    await submitCreateTable(form(), handlers)
+
+    expect(cmds.createTable).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(cmds.createTable).mock.calls[0][0]).toMatchObject({ timeLimit: 'NONE' })
+    expect(vi.mocked(cmds.createTable).mock.calls[1][0]).toMatchObject({ timeLimit: 'MIN__90' })
+    expect(handlers.onClose).toHaveBeenCalledOnce()
+  })
+
+  it('does not retry createTable on unrelated server errors', async () => {
+    vi.mocked(cmds.createTable).mockResolvedValueOnce({ ok: false, error: 'Duplicate table name' } as never)
+    const handlers = io()
+
+    await submitCreateTable(form(), handlers)
+
+    expect(cmds.createTable).toHaveBeenCalledTimes(1)
+    expect(handlers.setError).toHaveBeenCalledWith('Duplicate table name')
+  })
+
+  it('falls back to MIN__90 for createTournamentTable if server rejects NONE', async () => {
+    vi.mocked(cmds.createTournamentTable)
+      .mockResolvedValueOnce({ ok: false, error: 'Invalid time limit NONE' } as never)
+      .mockResolvedValueOnce({ ok: true, data: { tableId: 'tour-fallback' } } as never)
+    vi.mocked(cmds.joinTournamentTable).mockResolvedValue({ ok: true } as never)
+    const handlers = io()
+
+    await submitCreateTable(form({ isTournament: true, tableResolution: TOURNAMENT_RESOLUTION as never }), handlers)
+
+    expect(cmds.createTournamentTable).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(cmds.createTournamentTable).mock.calls[0][0]).toMatchObject({ timeLimit: 'NONE' })
+    expect(vi.mocked(cmds.createTournamentTable).mock.calls[1][0]).toMatchObject({ timeLimit: 'MIN__90' })
+    expect(handlers.onClose).toHaveBeenCalledOnce()
+  })
+})

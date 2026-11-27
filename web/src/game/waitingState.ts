@@ -34,8 +34,9 @@ export function waitingState(game: GameView | null, feedback: FeedbackPrompt | n
     const name = waitingFor && waitingFor !== me.name ? waitingFor : ''
     return { playerId: '', name, timeLeftSecs: null, key: `pregame|${game.turn}|${name}`, preGame }
   }
+  const gameUntimed = game.priorityTime <= 0 || isUnlimitedTime(game.priorityTime)
   const secs = holder.priorityTimeLeftSecs
-  const timeLeftSecs = typeof secs === 'number' && secs > 0 && !isUnlimitedTime(secs) ? secs : null
+  const timeLeftSecs = !gameUntimed && typeof secs === 'number' && secs > 0 && !isUnlimitedTime(secs) ? secs : null
   const stackKey = Object.keys(game.stack ?? {}).join(',')
   return {
     playerId: holder.playerId,

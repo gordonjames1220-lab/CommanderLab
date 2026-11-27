@@ -21,6 +21,9 @@ export const TIME_LIMIT_OPTIONS = [
   { label: '90 Minutos', value: 'MIN__90' },
 ]
 
+export const DEFAULT_TIME_LIMIT = 'NONE'
+export const MAX_ALLOWED_TIME_LIMIT = TIME_LIMIT_OPTIONS[TIME_LIMIT_OPTIONS.length - 1].value
+
 export const BUFFER_TIME_OPTIONS = [
   { label: 'Sin buffer adicional', value: 'NONE' },
   { label: '5 Segundos', value: 'SEC__05' },

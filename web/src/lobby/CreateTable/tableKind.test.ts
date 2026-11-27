@@ -313,6 +313,7 @@ describe('builders de payload', () => {
     })
     expect(args.deckType).toBe('Constructed - Modern')
     expect(args.limited).toBe(false)
+    expect(args.timeLimit).toBe('NONE')
     expect(args).not.toHaveProperty('limitedOptions')
     expect(args.quitRatio).toBe(100)
   })
@@ -341,6 +342,7 @@ describe('builders de payload', () => {
       singleGame: false,
     })
     expect(tournament.name).toBe('Draft Night')
+    expect(tournament.timeLimit).toBe('NONE')
     const match = buildCreateMatchArgs({
       name: '  Duel  ',
       username: 'player1',
@@ -409,7 +411,7 @@ describe('builders de payload', () => {
       dev: false,
     })
     expect(args.playerTypes).toEqual(['HUMAN', 'COMPUTER_MAD'])
-    expect(args.timeLimit).toBeUndefined()
+    expect(args.timeLimit).toBe('NONE')
     expect(args.attackOption).toBeUndefined()
     expect(args.quitRatio).toBe(100)
     expect(args).not.toHaveProperty('skipInitShuffling')

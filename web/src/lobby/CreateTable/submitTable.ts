@@ -6,11 +6,19 @@ import type { useTranslation } from '../../i18n'
 import { prepareDeckForXMage } from '../../decks/deckNormalize'
 import { isLimitedDeckType } from '../../decks/formatRules'
 import {
+  DEFAULT_TIME_LIMIT,
+  MAX_ALLOWED_TIME_LIMIT,
   buildLimitedOptions,
   isNativeAiSeatType,
   normalizeSeatType,
   parseLimitedSetCodes,
 } from './constants'
+
+const TIME_LIMIT_REJECTION_RE = /time\s*limit|match\s*time|matchtimelimit|unlimited.*time|none.*(allowed|supported|valid|time)/i
+
+export function isTimeLimitRejectedError(res: { error?: string; errorCode?: string }): boolean {
+  return TIME_LIMIT_REJECTION_RE.test(`${res.error ?? ''} ${res.errorCode ?? ''}`)
+}
 import {
   computeTournamentSeats,
   computeMatchSeats,
@@ -213,7 +221,10 @@ async function submitTournament(f: SubmitTableForm, io: SubmitTableIO): Promise<
     bannedUsersRaw: f.bannedUsersRaw,
     singleGame: f.singleGame,
   })
-  const res = await cmds.createTournamentTable(tArgs)
+  let res = await cmds.createTournamentTable(tArgs)
+  if (!res.ok && f.timeLimit === DEFAULT_TIME_LIMIT && isTimeLimitRejectedError(res)) {
+    res = await cmds.createTournamentTable({ ...tArgs, timeLimit: MAX_ALLOWED_TIME_LIMIT })
+  }
   setBusy(false)
   if (!res.ok) {
     const code = res.errorCode
@@ -328,7 +339,7 @@ async function submitMatch(f: SubmitTableForm, io: SubmitTableIO): Promise<void>
   }
 
   const seatSkills = effectiveSeatTypes.map((_, i) => seatConfigs[i]?.skill ?? 2)
-  const res = await cmds.createTable(buildCreateMatchArgs({
+  const matchArgs = buildCreateMatchArgs({
     name: f.name,
     username: f.username,
     gameType,
@@ -360,7 +371,11 @@ async function submitMatch(f: SubmitTableForm, io: SubmitTableIO): Promise<void>
     skipInitShuffling: f.skipInitShuffling,
     skipStartingPlayerChoice: f.skipStartingPlayerChoice,
     dev: import.meta.env.DEV,
-  }))
+  })
+  let res = await cmds.createTable(matchArgs)
+  if (!res.ok && f.timeLimit === DEFAULT_TIME_LIMIT && isTimeLimitRejectedError(res)) {
+    res = await cmds.createTable({ ...matchArgs, timeLimit: MAX_ALLOWED_TIME_LIMIT })
+  }
 
   setBusy(false)
   if (!res.ok) {
@@ -448,6 +463,7 @@ export async function runDemoTable(
       gameType: 'Two Player Duel',
       deckType: 'Constructed - Modern',
       winsNeeded: 1,
+      timeLimit: DEFAULT_TIME_LIMIT,
       playerTypes: ['SIM', 'SIM'],
       simDecks: [DEFAULT_DECK, DEFAULT_DECK],
       skipInitShuffling: opts.skipInitShuffling,

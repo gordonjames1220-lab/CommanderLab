@@ -327,6 +327,25 @@ describe('PlayerInfoBar', () => {
     expect(container.querySelector('.player-timer-badge')).toBeNull()
   })
 
+  it('hides the timer badge when timerActive is true with 0 secs or untimed game', () => {
+    const { container: zeroSecs } = render(
+      <PlayerInfoBar player={{ ...basePlayer, hasPriority: true, timerActive: true, priorityTimeLeftSecs: 0 }} side="my" />,
+    )
+    expect(zeroSecs.querySelector('.player-timer-badge')).toBeNull()
+
+    const { container: msConverted } = render(
+      <PlayerInfoBar player={{ ...basePlayer, hasPriority: true, timerActive: true, priorityTimeLeftSecs: 2147483 }} side="opp" />,
+    )
+    expect(msConverted.querySelector('.player-timer-badge')).toBeNull()
+
+    setState({ game: { ...playerGameView, priorityTime: 0 } } as never)
+    const { container: untimedGame } = render(
+      <PlayerInfoBar player={{ ...basePlayer, hasPriority: true, timerActive: true, priorityTimeLeftSecs: 90 }} side="my" />,
+    )
+    expect(untimedGame.querySelector('.player-timer-badge')).toBeNull()
+    setState({ game: null } as never)
+  })
+
   it('renders buffer time when bufferTimeLeft > 0', () => {
     const bufferPlayer: PlayerView = {
       ...basePlayer,

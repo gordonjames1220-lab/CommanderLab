@@ -76,6 +76,7 @@ import { MAX_BOARD_PLAYERS, spectatorHomeSeat } from '../board/boardShared'
 import { useOverlayGutters } from './useOverlayGutters'
 import { useTranslation } from '../i18n'
 import { soundManager } from '../audio/soundManager'
+import { isUnlimitedTime } from '../utils/timer'
 import { inverseZoom } from '../appearance/zoom'
 import { CANCEL_SKIP_ACTION, CANCEL_SKIP_SHORTCUT, skipForShortcut } from './skips'
 import { isControllingPriority } from '../state/control'
@@ -190,8 +191,9 @@ export default function GameScreen() {
   const priorityPlayer = game?.players?.find((p) => p.hasPriority) ?? game?.players?.find((p) => p.isActive)
   const priorityHolderId = game?.players?.find((p) => p.hasPriority)?.playerId ?? null
   const { orbs: priorityOrbs, done: doneOrb } = usePriorityOrbs(gameId, priorityHolderId)
+  const gameUntimed = game != null && (game.priorityTime <= 0 || isUnlimitedTime(game.priorityTime))
   const timerSecs = priorityPlayer?.priorityTimeLeftSecs ?? 0
-  const isTimerTicking = !!priorityPlayer?.hasPriority
+  const isTimerTicking = !gameUntimed && !isUnlimitedTime(timerSecs) && !!priorityPlayer?.hasPriority
 
   useEffect(() => {
     if (isTimerTicking && timerSecs <= 10 && timerSecs > 0) {

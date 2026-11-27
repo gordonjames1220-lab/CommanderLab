@@ -5,9 +5,10 @@ import { useState, useEffect } from 'react'
  * (partidas sin reloj). Mostrarlo como cuenta atrás daría "596523:14:07".
  */
 export const UNLIMITED_TIME = 2147483647
+const UNLIMITED_TIME_THRESHOLD = 2_000_000
 
 export function isUnlimitedTime(seconds: number | undefined | null): boolean {
-  return (seconds ?? 0) >= UNLIMITED_TIME
+  return (seconds ?? 0) >= UNLIMITED_TIME_THRESHOLD
 }
 
 /**

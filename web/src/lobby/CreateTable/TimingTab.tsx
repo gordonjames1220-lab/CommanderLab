@@ -88,13 +88,9 @@ export function RangeAttackBox({ form }: { form: CreateTableForm }) {
 
 export default function TimingTab({ form }: { form: CreateTableForm }) {
   const { t } = useTranslation()
+  const changed = (form.timeLimit !== 'NONE' ? 1 : 0) + (form.bufferTime !== 'NONE' ? 1 : 0)
   return (
     <div className="create-tab-content">
-      <div className="create-grid-2col">
-        <TimeLimitField form={form} />
-        <BufferTimeField form={form} />
-      </div>
-
       <FreeMulligansField form={form} />
 
       <CustomOptions form={form} />
@@ -103,6 +99,20 @@ export default function TimingTab({ form }: { form: CreateTableForm }) {
       {!form.showRangeAttack && (
         <div className="wizard-hint-box"><Icon name="info" size={13} /> {t('lobby','create_hint_range_attack')}</div>
       )}
+
+      <details className="trn-advanced" data-testid="match-timing-advanced">
+        <summary className="trn-advanced-summary">
+          <span className="trn-advanced-title"><Icon name="settings" size={13} /> {t('lobby', 'trn_e_panel_advanced')}</span>
+          {changed > 0 && <span className="trn-advanced-changed">{t('lobby', 'trn_e_advanced_changed', { count: changed })}</span>}
+          <span className="trn-advanced-chevron"><Icon name="chevronDown" size={13} /></span>
+        </summary>
+        <div className="trn-advanced-body">
+          <div className="create-grid-2col">
+            <TimeLimitField form={form} />
+            <BufferTimeField form={form} />
+          </div>
+        </div>
+      </details>
     </div>
   )
 }
