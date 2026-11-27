@@ -147,8 +147,12 @@ export function cleanMageHtml(raw: string): string {
   str = str.replace(/<\/?div[^>]*>/gi, ' ')
   str = str.replace(/<br\s*\/?>/gi, ' ')
 
-  // Convierte <font ...>...</font> en su contenido textual limpio
-  str = str.replace(/<font\b[^>]*>(.*?)<\/font>/gi, '$1')
+  // Convierte <font ...>...</font> (incluso anidados/multilínea) en su contenido textual limpio
+  for (let pass = 0; pass < 4; pass++) {
+    const next = str.replace(/<font\b[^>]*>([\s\S]*?)<\/font>/gi, '$1')
+    if (next === str) break
+    str = next
+  }
   // Elimina cualquier otro tag HTML remanente
   str = str.replace(/<\/?[a-z][^>]*>/gi, '')
 
@@ -179,7 +183,7 @@ export function parseMageTextTokens(raw: string): TextToken[] {
   const tokens: TextToken[] = []
 
   // Divide por tags <font ...>...</font> soportando atributos en cualquier orden (color, object_id, etc.)
-  const fontRegex = /<font\b([^>]*)>(.*?)<\/font>/gi
+  const fontRegex = /<font\b([^>]*)>([\s\S]*?)<\/font>/gi
   let lastIndex = 0
   let match: RegExpExecArray | null
 

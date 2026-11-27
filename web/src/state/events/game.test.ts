@@ -309,3 +309,51 @@ describe('WATCHGAME keeps the watched table (LBY-33)', () => {
     expect(cmds.watchGame).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('game log filtering and default mana mode sync', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    setState({ phase: 'game', gameId: 'g-log', game: null, log: [], waitingFor: null, gameChatId: null })
+  })
+
+  it('updates waitingFor from Waiting for informs without flooding state.log while logging GAME CHATMESSAGE actions', () => {
+    handleMessage({
+      type: 'event',
+      method: 'GAME_UPDATE_AND_INFORM',
+      messageId: 1,
+      objectId: 'g-log',
+      data: { message: "Upkeep - Waiting for <font color='#20B2AA'>Bob</font>" },
+    } as never)
+    expect(getState().waitingFor).toBe('Bob')
+    expect(getState().log.filter((e) => (e.channel ?? 'game') === 'game')).toHaveLength(0)
+
+    handleMessage({
+      type: 'event',
+      method: 'CHATMESSAGE',
+      messageId: 2,
+      objectId: 'g-log',
+      data: {
+        chatId: 'chat-g',
+        username: '',
+        messageType: 'GAME',
+        message: "<font color='#20B2AA'>Alice</font> - Ability triggers: <font color='#87CEFA'>Rhystic Study</font> - Draw unless {1}.",
+      },
+    } as never)
+    const gameLogs = getState().log.filter((e) => (e.channel ?? 'game') === 'game')
+    expect(gameLogs).toHaveLength(1)
+    expect(gameLogs[0].text).toContain('Rhystic Study')
+  })
+
+  it('MNA-4: sends audited mana payment modes on GAME_INIT (auto on, restricted off, first ability off)', () => {
+    handleMessage({
+      type: 'event',
+      method: 'GAME_INIT',
+      messageId: 1,
+      objectId: 'g-log',
+      data: { gameView: readableGameView() },
+    } as never)
+    expect(cmds.sendManaPaymentMode).toHaveBeenCalledWith('MANA_AUTO_PAYMENT_ON', 'g-log')
+    expect(cmds.sendManaPaymentMode).toHaveBeenCalledWith('MANA_AUTO_PAYMENT_RESTRICTED_OFF', 'g-log')
+    expect(cmds.sendManaPaymentMode).toHaveBeenCalledWith('USE_FIRST_MANA_ABILITY_OFF', 'g-log')
+  })
+})

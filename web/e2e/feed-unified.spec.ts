@@ -46,7 +46,7 @@ test.describe('Feed unificado con diseño carta', () => {
       await expect(feed).toContainText('feedp1 roba 7 cartas', { timeout: 15_000 })
       await expect(feed).toContainText('feedp1 se queda la mano')
       await expect(feed).toContainText('feedp1 salta Robo')
-      await expect(feed).toContainText('Esperando a feedp1')
+      await expect(feed).not.toContainText('Esperando a feedp1')
       await expect(feed).toContainText('simx elige que feedp1 juegue primero')
 
       await expect(
@@ -57,9 +57,6 @@ test.describe('Feed unificado con diseño carta', () => {
       const drawRow = feed.locator('.action-feed-row[data-type="draw"]', { hasText: 'roba 7 cartas' })
       await expect(drawRow).toHaveCount(1)
       await expect(drawRow.locator('.is-player', { hasText: 'feedp1' })).toHaveCount(1)
-
-      const waitRow = feed.locator('.action-feed-row[data-type="phase"]', { hasText: 'Esperando a feedp1' })
-      await expect(waitRow).toHaveCount(1)
 
       const shotsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'shots', 'feed-unified')
       fs.mkdirSync(shotsDir, { recursive: true })

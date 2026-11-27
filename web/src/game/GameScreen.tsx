@@ -485,17 +485,29 @@ export default function GameScreen() {
       }
       center={stripCenter}
       right={
-        <>
-          <DrawerToggles
-            active={activeDrawerTab}
-            stackCount={stackCount}
-            onToggle={toggleLegacyDrawer}
-            hasCommanders={hasCommanders}
-            hasActiveMechanics={hasActiveMechanics}
-            exclude={podRightDock ? ['stack', 'log'] : undefined}
+        podRightDock ? (
+          <GameMenu
+            onSkip={sendSkip}
+            podDrawers={{
+              active: activeDrawerTab,
+              onToggle: toggleLegacyDrawer,
+              hasCommanders,
+              hasActiveMechanics,
+              mechanicsCount,
+            }}
           />
-          <GameMenu />
-        </>
+        ) : (
+          <>
+            <DrawerToggles
+              active={activeDrawerTab}
+              stackCount={stackCount}
+              onToggle={toggleLegacyDrawer}
+              hasCommanders={hasCommanders}
+              hasActiveMechanics={hasActiveMechanics}
+            />
+            <GameMenu />
+          </>
+        )
       }
       dropdown={
         activeDrawerTab && (
@@ -520,6 +532,7 @@ export default function GameScreen() {
       onSkip={sendSkip}
       busy={busy}
       variant={v2 ? 'dial' : 'bar'}
+      hidePassMenu={podRightDock}
     />
   )
   const dockAction = v2 ? (

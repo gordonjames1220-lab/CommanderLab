@@ -20,6 +20,7 @@ interface ActionButtonProps {
   onSkip: (action: string) => void
   busy?: boolean
   variant?: 'bar' | 'dial'
+  hidePassMenu?: boolean
 }
 
 const SHORTCUT_HINT = /\s*[(（][^)）]*[)）]\s*$/
@@ -70,6 +71,7 @@ export default function ActionButton({
   onSkip,
   busy = false,
   variant = 'bar',
+  hidePassMenu = false,
 }: ActionButtonProps) {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -178,7 +180,7 @@ export default function ActionButton({
           </div>
           <kbd className="action-btn-shortcut">{t('wiki', 'shortcuts_space').split(':')[0]}</kbd>
         </button>
-        {!!me && (
+        {!hidePassMenu && !!me && (
           <button
             ref={toggleRef}
             type="button"
@@ -203,7 +205,7 @@ export default function ActionButton({
           </button>
         )}
       </div>
-      {menuOpen && (
+      {!hidePassMenu && menuOpen && (
         <PassMenu
           game={game}
           focusFirst={menuByKey}

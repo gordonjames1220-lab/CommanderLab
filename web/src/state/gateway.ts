@@ -158,7 +158,10 @@ function resumeActiveGame(): void {
       if (!r?.ok) abandonResume(gameId, false)
     })
   }
-  void cmds.getGameChatId(gameId).then((cid) => setState({ gameChatId: cid ?? null }))
+  void cmds.getGameChatId(gameId).then((cid) => {
+    setState({ gameChatId: cid ?? null })
+    if (cid) void cmds.joinChat(cid)
+  })
 }
 
 /** Re-une draft/torneo activos: primero el estado en memoria; tras recargar la

@@ -36,7 +36,7 @@ Your own pool symbols are buttons: a click spends one mana of that colour. Outsi
 pool shows only the colours holding mana (a dash when it is empty); during a payment your pool
 shows all six, zeros included. An opponent's pool is never clickable.
 
-- Why: with "Pool mana needs manual use" on (the default, MNA-4) mana already floating is only
+- Why: when "Pool mana needs manual use" is toggled on (`MNA-4`) floating mana is only
   spent when its symbol is clicked, as in the desktop's per-colour pool buttons (`723b17b98e`).
   Six permanent zeros were noise outside a payment, while "I have no blue" is actionable during
   one (`1539207e13`).
@@ -44,13 +44,14 @@ shows all six, zeros included. An opponent's pool is never clickable.
 
 ### MNA-4 · Payment preferences are the server's and are re-sent at every game start
 The game menu's *Mana payment* section holds the server's three toggles: pay automatically (on),
-pool mana needs manual use (on) and use the first mana ability when tapping (off). Each change is
-sent at once, every value is stored locally, and all of them are sent again when a game starts
-with a seat the player controls.
+pool mana needs manual use (off by default so floated mana pays generic costs without trapping
+players) and use the first mana ability when tapping (off). Each change is sent at once, every
+value is stored locally, and all of them are sent again when a game starts with a seat the
+player controls.
 
 - Why: they are the same toggles as the desktop's play-area menu and only the engine applies them,
   so the stored choice must reach each new game before its first payment (`723b17b98e`).
-- Guard: `src/game/manaPayment.test.ts` · `e2e/mana-payment.spec.ts`
+- Guard: `src/game/manaPayment.test.ts` · `src/state/events/game.test.ts` · `e2e/mana-payment.spec.ts`
 
 ### MNA-5 · The "mana will be lost" warning comes from the server only
 "Confirm passing with mana in pool" is a server preference (`confirmEmptyManaPool`). When it is on,
@@ -73,8 +74,9 @@ on any yes/no answer and the spell or ability is not cast. Escape does the same 
 - Guard: none yet (no test clicks either button on the mana bar or asserts what it sends;
   `e2e/complex-costs.spec.ts` clicks Special during Convoke without asserting the answer)
 
-### MNA-7 · Smart payment is opt-in and steps aside when it is not sure
-*Smart mana payment* is off by default (the Simple and Balanced presets turn it on). When on, it
+### MNA-7 · Smart payment is enabled by default and steps aside when it is not sure
+*Smart mana payment* is on by default (and in the Simple and Balanced presets; turning it or
+*Manual* off reverts to manual source selection). When on, it
 taps one source per mana prompt and re-solves at the next one. It does nothing while an answer is
 in flight, when the cost holds a symbol it cannot model or cannot be paid from known sources. If
 the next prompt's cost did not drop by exactly one (the player clicked a source, or the engine

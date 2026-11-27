@@ -327,4 +327,28 @@ describe('gameEventParser', () => {
     const w = parsed('Combat Damage - Waiting for Necrosis', 'Alice')
     expect(formatFeedText(w, enT)).toBe('End Combat — waiting for Necrosis')
   })
+
+  it('parses Rhystic Study and hyphenated ability triggers cleanly with player attribution and escaped HTML removal', () => {
+    const rawRhystic =
+      "<font color='#20B2AA'>Alice</font> - Ability triggers: <font color='#696969' object_id='rs-1'>Rhystic Study</font> [c02] - Whenever an opponent casts a spell, you may draw a card unless that player pays {1}."
+    const rhystic = parsed(rawRhystic, 'Alice')
+    expect(rhystic.type).toBe('ability')
+    expect(rhystic.cardName).toBe('Rhystic Study')
+    expect(rhystic.playerName).toBe('Alice')
+    expect(rhystic.isMe).toBe(true)
+    expect(rhystic.rawText).not.toContain('<font')
+    expect(rhystic.rawText).not.toContain('[c02]')
+    expect(formatFeedText(rhystic, enT)).toContain('Rhystic Study')
+
+    const hyphenated = parsed(
+      "<font color='#20B2AA'>Bob</font> - Ability triggers: Jin-Gitaxias, Progress Tyrant [a1f] - Counter that spell.",
+      'Alice',
+    )
+    expect(hyphenated.cardName).toBe('Jin-Gitaxias, Progress Tyrant')
+    expect(hyphenated.playerName).toBe('Bob')
+
+    const escaped = cleanMageText("&lt;font color='#20B2AA'&gt;Alice&lt;/font&gt; casts Urza&apos;s Saga [1ab]")
+    expect(escaped).toBe("Alice casts Urza's Saga")
+    expect(escaped).not.toContain('<font')
+  })
 })

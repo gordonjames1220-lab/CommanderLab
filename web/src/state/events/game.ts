@@ -106,8 +106,11 @@ export function handleGameUpdate(method: string, objectId: string | null, data: 
   const informMessage = method === 'GAME_UPDATE_AND_INFORM' ? (data as { message?: string } | null)?.message : undefined
   if (informMessage) {
     const waitingFor = waitingForName(String(informMessage))
-    if (waitingFor) setState({ waitingFor })
-    addLog('partida', informMessage, objectId ?? undefined)
+    if (waitingFor) {
+      setState({ waitingFor })
+    } else {
+      addLog('partida', informMessage, objectId ?? undefined)
+    }
     sniffDungeonEntry(informMessage, objectId ?? s.gameId)
     sniffSpeedLevel(informMessage, objectId ?? s.gameId)
     sniffRoomDoor(informMessage, objectId ?? s.gameId)
@@ -211,8 +214,14 @@ export function handleWatchGame(objectId: string | null, data?: unknown): void {
       // volver del juego espectado el lobby reabra el cuadro solo.
       spectateTournament: null,
       elimination: null,
-      ...(switchingGame ? { game: null, gameEnd: null } : null),
+      ...(switchingGame ? { game: null, gameEnd: null, gameChatId: null } : null),
     })
+    if (switchingGame || !s.gameChatId) {
+      void cmds.getGameChatId(objectId).then((cid) => {
+        setState({ gameChatId: cid ?? null })
+        if (cid) void cmds.joinChat(cid)
+      })
+    }
   }
   // Nuevo espectado: el feed no debe arrastrar los eventos de la partida anterior
   // (mismo motivo que en handleStartGame: el log global es compartido). Al

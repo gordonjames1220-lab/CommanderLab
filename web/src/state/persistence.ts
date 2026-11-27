@@ -524,10 +524,10 @@ export interface ManaPaymentStored {
 export const MANA_PAYMENT_KEY = 'mage-web-mana-payment'
 export const DEFAULT_MANA_PAYMENT: ManaPaymentStored = {
   auto: true,
-  restricted: true,
+  restricted: false,
   useFirstAbility: false,
-  confirmEmptyPool: true,
-  smart: false,
+  confirmEmptyPool: false,
+  smart: true,
 }
 
 export function loadManaPayment(): ManaPaymentStored {

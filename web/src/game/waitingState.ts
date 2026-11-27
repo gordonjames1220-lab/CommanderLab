@@ -49,8 +49,21 @@ export function waitingState(game: GameView | null, feedback: FeedbackPrompt | n
 const WAITING_FOR_RE = /(?:^|\s-\s)Waiting for\s+(.+?)\s*$/i
 
 export function waitingForName(message: string): string | null {
-  const match = WAITING_FOR_RE.exec(message.replace(/<[^>]*>/g, '').trim())
+  const cleaned = message
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/\s*\[[0-9a-fA-F]{2,8}\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const match = WAITING_FOR_RE.exec(cleaned)
   return match ? match[1] : null
+}
+
+export function isWaitingForMessage(message: string): boolean {
+  return waitingForName(message) !== null
 }
 
 export function formatElapsed(seconds: number): string {

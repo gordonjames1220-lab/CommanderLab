@@ -27,6 +27,21 @@ describe('manaPayment (pure)', () => {
     expect(manaTypeOf('')).toBeNull()
   })
 
+  it('MNA-4: audits defaults so auto, smart payment and pool consumption work without manual traps', () => {
+    expect(DEFAULT_MANA_PAYMENT).toEqual({
+      auto: true,
+      restricted: false,
+      useFirstAbility: false,
+      confirmEmptyPool: false,
+      smart: true,
+    })
+    expect(manaPaymentActions(DEFAULT_MANA_PAYMENT)).toEqual([
+      'MANA_AUTO_PAYMENT_ON',
+      'MANA_AUTO_PAYMENT_RESTRICTED_OFF',
+      'USE_FIRST_MANA_ABILITY_OFF',
+    ])
+  })
+
   it('MNA-4: persists mana payment prefs round-trip', () => {
     expect(loadManaPayment()).toEqual(DEFAULT_MANA_PAYMENT)
     saveManaPayment({ auto: false, restricted: false, useFirstAbility: true, confirmEmptyPool: false, smart: true })

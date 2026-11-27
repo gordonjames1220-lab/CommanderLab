@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { GameView, PlayerView } from '../net/types'
 import OpponentZone from './OpponentZone'
 import PlayerZone from './PlayerZone'
@@ -14,6 +14,41 @@ import './TwoHeadedBoard.css'
 export type { BoardProps as TwoHeadedBoardProps }
 
 type GameWithPriorityId = GameView & { priorityPlayerId?: string | null }
+
+/** Debounce opponent-to-opponent priority switches so fast AI passes do not
+ *  strobe the Pod priority border while keeping human priority instantaneous. */
+export const PRIORITY_HIGHLIGHT_DEBOUNCE_MS = 175
+
+function useDebouncedPriorityPlayerId(
+  rawPriorityPlayerId: string | null,
+  humanPlayerIds: ReadonlySet<string>,
+): string | null {
+  const [debouncedId, setDebouncedId] = useState<string | null>(() => rawPriorityPlayerId)
+
+  useEffect(() => {
+    const isHumanRaw = !!rawPriorityPlayerId && humanPlayerIds.has(rawPriorityPlayerId)
+    if (isHumanRaw) {
+      setDebouncedId(rawPriorityPlayerId)
+      return
+    }
+    if (debouncedId !== null && humanPlayerIds.has(debouncedId) && rawPriorityPlayerId !== debouncedId) {
+      setDebouncedId(null)
+    }
+    if (rawPriorityPlayerId === debouncedId) return
+    const timer = window.setTimeout(() => {
+      setDebouncedId(rawPriorityPlayerId)
+    }, PRIORITY_HIGHLIGHT_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [rawPriorityPlayerId, debouncedId, humanPlayerIds])
+
+  if (rawPriorityPlayerId && humanPlayerIds.has(rawPriorityPlayerId)) {
+    return rawPriorityPlayerId
+  }
+  if (debouncedId && humanPlayerIds.has(debouncedId)) {
+    return null
+  }
+  return debouncedId
+}
 
 function resolveActivePlayerId(game: GameView | null): string | null {
   if (!game) return null
@@ -74,7 +109,12 @@ export default function TwoHeadedBoard({
   const { handleCardHover, handleCardClick, targetIdSet, playableIdSet } = presenter
 
   const activePlayerId = useMemo(() => resolveActivePlayerId(game), [game])
-  const priorityPlayerId = useMemo(() => resolvePriorityPlayerId(game), [game])
+  const rawPriorityPlayerId = useMemo(() => resolvePriorityPlayerId(game), [game])
+  const humanPlayerIds = useMemo(
+    () => new Set((game?.players ?? []).filter((p) => p.controlled).map((p) => p.playerId)),
+    [game?.players],
+  )
+  const priorityPlayerId = useDebouncedPriorityPlayerId(rawPriorityPlayerId, humanPlayerIds)
 
   /**
    * Pod layout — always a 2×2 grid:

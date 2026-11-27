@@ -17,12 +17,14 @@ import { useFullscreen } from '../utils/fullscreen'
 import { useTranslation } from '../i18n'
 import { soundManager } from '../audio/soundManager'
 import Icon from '../ui/Icon'
-import { sendTriggerAutoOrder, sendManaPaymentMode } from '../net/commands'
+import { sendTriggerAutoOrder, sendManaPaymentMode, sendPlayerAction } from '../net/commands'
 import { everyoneElseLeft } from '../state/gameUtils'
 import type { ManaPaymentAction } from '../net/commands'
 import type { ManaPaymentStored } from '../state/persistence'
 import { clearAutoAnswers, removeAutoAnswer } from './autoAnswers'
 import { clearChoiceMemory, removeChoiceMemory } from './choiceMemory'
+import { CANCEL_SKIP_ACTION, CANCEL_SKIP_SHORTCUT, SKIPS, activeSkipOf } from './skips'
+import type { DrawerTab } from './GameDrawer'
 import SettingsModal from '../settings/SettingsModal'
 import HelpWikiModal from './HelpWikiModal'
 import ReportDialog from './ReportDialog'
@@ -31,12 +33,26 @@ import { useEscape } from '../ui/useEscape'
 import { menuKeyDown, useMenuFocus } from '../ui/anchoredPanel'
 import './GameMenu.css'
 
-export default function GameMenu() {
+export interface PodMenuDrawers {
+  active: DrawerTab | null
+  onToggle: (tab: DrawerTab) => void
+  hasCommanders: boolean
+  hasActiveMechanics: boolean
+  mechanicsCount?: number
+}
+
+export interface GameMenuProps {
+  onSkip?: (action: string) => void
+  podDrawers?: PodMenuDrawers | null
+}
+
+export default function GameMenu({ onSkip, podDrawers = null }: GameMenuProps = {}) {
   const { t } = useTranslation()
   const game = useGame()
   const gameId = useStore((s) => s.gameId)
   const settings = useSettings()
   const [open, setOpen] = useState(false)
+  const [skipsOpen, setSkipsOpen] = useState(false)
   const [openedByKey, setOpenedByKey] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
@@ -45,6 +61,7 @@ export default function GameMenu() {
 
   const me = game?.players?.find((p) => p.controlled)
   const alone = everyoneElseLeft(game?.players)
+  const activeSkip = activeSkipOf(me)
 
   const toggleManaPayment = (key: keyof ManaPaymentStored) => {
     const next = { ...settings.manaPayment, [key]: !settings.manaPayment[key] }
@@ -122,6 +139,120 @@ export default function GameMenu() {
         <>
           <div className="game-menu-overlay" onClick={close} />
           <div ref={panelRef} className="ui-popover ui-menu-panel game-menu-panel" role="menu" data-testid="game-menu" onKeyDown={(e) => menuKeyDown(e, panelRef.current, close)}>
+            {podDrawers && (
+              <>
+                <MenuItem
+                  selected={podDrawers.active === 'tracker'}
+                  data-testid="game-menu-drawer-tracker"
+                  onClick={() => {
+                    podDrawers.onToggle('tracker')
+                    close()
+                  }}
+                >
+                  <Icon name="layers" size={13} /> {t('game', 'tab_tracker')}
+                </MenuItem>
+                {podDrawers.hasCommanders && (
+                  <MenuItem
+                    selected={podDrawers.active === 'commander'}
+                    data-testid="game-menu-drawer-commander"
+                    onClick={() => {
+                      podDrawers.onToggle('commander')
+                      close()
+                    }}
+                  >
+                    <Icon name="crown" size={13} /> {t('game', 'commander_damage')}
+                  </MenuItem>
+                )}
+                <MenuItem
+                  selected={podDrawers.active === 'mechanics'}
+                  data-testid="game-menu-drawer-mechanics"
+                  onClick={() => {
+                    podDrawers.onToggle('mechanics')
+                    close()
+                  }}
+                >
+                  <Icon name="sparkles" size={13} />
+                  <span className="game-menu-item-fill">{t('game', 'tab_mechanics')}</span>
+                  {podDrawers.hasActiveMechanics && (
+                    <span className="game-menu-badge" data-testid="game-menu-mechanics-count">
+                      {podDrawers.mechanicsCount ?? '★'}
+                    </span>
+                  )}
+                </MenuItem>
+                <div className="game-menu-divider" />
+              </>
+            )}
+            {!!me && !!onSkip && (
+              <>
+                <MenuItem
+                  data-testid="game-menu-skips-toggle"
+                  aria-expanded={skipsOpen}
+                  onClick={() => setSkipsOpen((prev) => !prev)}
+                >
+                  <Icon name="play" size={13} />
+                  <span className="game-menu-item-fill">{t('game', 'pass_options')}</span>
+                  {activeSkip && (
+                    <kbd className="game-menu-key" data-testid="game-menu-active-skip-key">
+                      {activeSkip.shortcut}
+                    </kbd>
+                  )}
+                  <span aria-hidden="true">{skipsOpen ? '▾' : '▸'}</span>
+                </MenuItem>
+                {skipsOpen && (
+                  <div className="game-menu-submenu" data-testid="game-menu-skips-panel">
+                    {SKIPS.map((skip) => (
+                      <MenuItem
+                        key={skip.key}
+                        selected={activeSkip?.key === skip.key}
+                        data-testid={`game-menu-skip-${skip.key}`}
+                        title={`${t('game', skip.labelKey)} (${skip.shortcut})`}
+                        onClick={() => {
+                          onSkip(skip.action)
+                          close()
+                        }}
+                      >
+                        <span className="game-menu-item-fill">{t('game', skip.labelKey)}</span>
+                        <kbd className="game-menu-key">{skip.shortcut}</kbd>
+                      </MenuItem>
+                    ))}
+                    {activeSkip && (
+                      <MenuItem
+                        danger
+                        data-testid="game-menu-skip-cancel"
+                        title={`${t('game', 'skip_cancel')} (${CANCEL_SKIP_SHORTCUT})`}
+                        onClick={() => {
+                          onSkip(CANCEL_SKIP_ACTION)
+                          close()
+                        }}
+                      >
+                        <span className="game-menu-item-fill">✕ {t('game', 'skip_cancel')}</span>
+                        <kbd className="game-menu-key">{CANCEL_SKIP_SHORTCUT}</kbd>
+                      </MenuItem>
+                    )}
+                    <Checkbox
+                      className="game-menu-check"
+                      title={t('game', 'hold_priority_title')}
+                      data-testid="game-menu-hold-priority"
+                      checked={settings.holdPriority}
+                      onChange={(val) => {
+                        setSetting('holdPriority', val)
+                        if (gameId) void sendPlayerAction(val ? 'HOLD_PRIORITY' : 'UNHOLD_PRIORITY', gameId)
+                      }}
+                      label={t('game', 'hold_priority')}
+                    />
+                    <Checkbox
+                      className="game-menu-check"
+                      title={t('game', 'smart_stops_hint')}
+                      data-testid="game-menu-smart-stops"
+                      checked={settings.smartStops}
+                      onChange={(next) => setSetting('smartStops', next)}
+                      label={t('game', 'smart_stops')}
+                    />
+                  </div>
+                )}
+                <div className="game-menu-divider" />
+              </>
+            )}
             {me && (
               <MenuItem
                 danger

@@ -131,4 +131,44 @@ describe('GameMenu', () => {
     expect(quitMatch).toHaveBeenCalledWith('g-alone')
     expect(sendPlayerAction).not.toHaveBeenCalledWith('CONCEDE', 'g-alone')
   })
+
+  it('tucks Pod drawers and skip/auto-pass controls cleanly inside GameMenu when provided', () => {
+    const onSkip = vi.fn()
+    const onToggle = vi.fn()
+    setState({
+      gameId: 'g-pod',
+      game: makeGameView({
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Alice', controlled: true }),
+          makePlayer({ playerId: 'p2', name: 'Bob' }),
+        ],
+      }),
+    })
+    const { container } = render(
+      <GameMenu
+        onSkip={onSkip}
+        podDrawers={{
+          active: null,
+          onToggle,
+          hasCommanders: true,
+          hasActiveMechanics: true,
+          mechanicsCount: 2,
+        }}
+      />,
+    )
+    const menu = openMenu(container)!
+    expect(menu.querySelector('[data-testid="game-menu-drawer-tracker"]')).not.toBeNull()
+    expect(menu.querySelector('[data-testid="game-menu-drawer-commander"]')).not.toBeNull()
+    expect(menu.querySelector('[data-testid="game-menu-drawer-mechanics"]')).not.toBeNull()
+    expect(menu.querySelector('[data-testid="game-menu-mechanics-count"]')?.textContent).toBe('2')
+
+    expect(menu.querySelector('[data-testid="game-menu-skips-panel"]')).toBeNull()
+    fireEvent.click(menu.querySelector('[data-testid="game-menu-skips-toggle"]')!)
+    expect(menu.querySelector('[data-testid="game-menu-skips-panel"]')).not.toBeNull()
+    expect(menu.querySelector('[data-testid="game-menu-hold-priority"]')).not.toBeNull()
+    expect(menu.querySelector('[data-testid="game-menu-smart-stops"]')).not.toBeNull()
+
+    fireEvent.click(menu.querySelector('[data-testid="game-menu-skip-turn"]')!)
+    expect(onSkip).toHaveBeenCalledWith('PASS_PRIORITY_UNTIL_NEXT_TURN')
+  })
 })

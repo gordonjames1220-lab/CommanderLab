@@ -1,8 +1,9 @@
-import { cleanup, render } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import PodBoard from './PodBoard'
+import { PRIORITY_HIGHLIGHT_DEBOUNCE_MS } from './TwoHeadedBoard'
 import { setSetting } from '../state/store'
 import TurnOrderRing from './TurnOrderRing'
 import CommanderDamageMatrix, { COMMANDER_LETHAL } from '../game/CommanderDamageMatrix'
@@ -672,80 +673,165 @@ describe('PodBoard', () => {
   })
 
   it('renders both highlight boxes simultaneously when active turn and priority fall on the same quadrant', () => {
-    const game = fourPlayerGame({
-      activePlayerId: 'p1',
-      activePlayerName: 'Alice',
-      priorityPlayerName: 'Alice',
-    })
-    const { getByTestId, rerender } = render(<PodBoard game={game} />)
+    vi.useFakeTimers()
+    try {
+      const game = fourPlayerGame({
+        activePlayerId: 'p1',
+        activePlayerName: 'Alice',
+        priorityPlayerName: 'Alice',
+      })
+      const { getByTestId, rerender } = render(<PodBoard game={game} />)
 
-    const alice = getByTestId('pod-quadrant-p1')
-    expect(alice.classList.contains('pod-cell--active-turn')).toBe(true)
-    expect(alice.classList.contains('pod-cell--priority')).toBe(true)
-    expect(alice.getAttribute('data-active-turn')).toBe('true')
-    expect(alice.getAttribute('data-has-priority')).toBe('true')
-    expect(getByTestId('pod-turn-highlight-p1')).not.toBeNull()
-    expect(getByTestId('pod-priority-highlight-p1')).not.toBeNull()
-    expect(getByTestId('pod-turn-badge-p1')).not.toBeNull()
-    expect(getByTestId('pod-priority-badge-p1')).not.toBeNull()
+      const alice = getByTestId('pod-quadrant-p1')
+      expect(alice.classList.contains('pod-cell--active-turn')).toBe(true)
+      expect(alice.classList.contains('pod-cell--priority')).toBe(true)
+      expect(alice.getAttribute('data-active-turn')).toBe('true')
+      expect(alice.getAttribute('data-has-priority')).toBe('true')
+      expect(getByTestId('pod-turn-highlight-p1')).not.toBeNull()
+      expect(getByTestId('pod-priority-highlight-p1')).not.toBeNull()
+      expect(getByTestId('pod-turn-badge-p1')).not.toBeNull()
+      expect(getByTestId('pod-priority-badge-p1')).not.toBeNull()
 
-    // Same simultaneous state on an opponent quadrant (bottom-right)
-    const daveBoth = makeGameView({
-      activePlayerId: 'p4',
-      activePlayerName: 'Dave',
-      priorityPlayerName: 'Dave',
-      players: [
-        makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: false, hasPriority: false, life: 40, commandList: [] }),
-        makePlayer({ playerId: 'p2', name: 'Bob', isActive: false, hasPriority: false, life: 40, commandList: [] }),
-        makePlayer({ playerId: 'p3', name: 'Carol', isActive: false, hasPriority: false, life: 40, commandList: [] }),
-        makePlayer({ playerId: 'p4', name: 'Dave', isActive: true, hasPriority: true, life: 40, commandList: [] }),
-      ],
-    })
-    rerender(<PodBoard game={daveBoth} />)
-    const dave = getByTestId('pod-quadrant-p4')
-    expect(dave.classList.contains('pod-cell--active-turn')).toBe(true)
-    expect(dave.classList.contains('pod-cell--priority')).toBe(true)
-    expect(getByTestId('pod-turn-highlight-p4')).not.toBeNull()
-    expect(getByTestId('pod-priority-highlight-p4')).not.toBeNull()
+      // Same simultaneous state on an opponent quadrant (bottom-right) after debounce settles
+      const daveBoth = makeGameView({
+        activePlayerId: 'p4',
+        activePlayerName: 'Dave',
+        priorityPlayerName: 'Dave',
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: false, hasPriority: false, life: 40, commandList: [] }),
+          makePlayer({ playerId: 'p2', name: 'Bob', isActive: false, hasPriority: false, life: 40, commandList: [] }),
+          makePlayer({ playerId: 'p3', name: 'Carol', isActive: false, hasPriority: false, life: 40, commandList: [] }),
+          makePlayer({ playerId: 'p4', name: 'Dave', isActive: true, hasPriority: true, life: 40, commandList: [] }),
+        ],
+      })
+      rerender(<PodBoard game={daveBoth} />)
+      act(() => {
+        vi.advanceTimersByTime(PRIORITY_HIGHLIGHT_DEBOUNCE_MS)
+      })
+      const dave = getByTestId('pod-quadrant-p4')
+      expect(dave.classList.contains('pod-cell--active-turn')).toBe(true)
+      expect(dave.classList.contains('pod-cell--priority')).toBe(true)
+      expect(getByTestId('pod-turn-highlight-p4')).not.toBeNull()
+      expect(getByTestId('pod-priority-highlight-p4')).not.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps all 4 player quadrants in fixed positions as activePlayerId and priority change across turns', () => {
-    const seatsOf = (root: HTMLElement) => ({
-      tl: root.querySelector('[data-quadrant-seat="tl"]')?.getAttribute('data-testid'),
-      tr: root.querySelector('[data-quadrant-seat="tr"]')?.getAttribute('data-testid'),
-      bl: root.querySelector('[data-quadrant-seat="bl"]')?.getAttribute('data-testid'),
-      br: root.querySelector('[data-quadrant-seat="br"]')?.getAttribute('data-testid'),
-    })
-
-    const stateFor = (activeId: string, priorityId: string) =>
-      makeGameView({
-        activePlayerId: activeId,
-        players: [
-          makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: activeId === 'p1', hasPriority: priorityId === 'p1', commandList: [] }),
-          makePlayer({ playerId: 'p2', name: 'Bob', isActive: activeId === 'p2', hasPriority: priorityId === 'p2', commandList: [] }),
-          makePlayer({ playerId: 'p3', name: 'Carol', isActive: activeId === 'p3', hasPriority: priorityId === 'p3', commandList: [] }),
-          makePlayer({ playerId: 'p4', name: 'Dave', isActive: activeId === 'p4', hasPriority: priorityId === 'p4', commandList: [] }),
-        ],
+    vi.useFakeTimers()
+    try {
+      const seatsOf = (root: HTMLElement) => ({
+        tl: root.querySelector('[data-quadrant-seat="tl"]')?.getAttribute('data-testid'),
+        tr: root.querySelector('[data-quadrant-seat="tr"]')?.getAttribute('data-testid'),
+        bl: root.querySelector('[data-quadrant-seat="bl"]')?.getAttribute('data-testid'),
+        br: root.querySelector('[data-quadrant-seat="br"]')?.getAttribute('data-testid'),
       })
 
-    const { container, rerender, getByTestId } = render(<PodBoard game={stateFor('p1', 'p1')} />)
-    const initialSeats = seatsOf(container)
-    expect(initialSeats).toEqual({
-      tl: 'pod-quadrant-p2',
-      tr: 'pod-quadrant-p3',
-      bl: 'pod-quadrant-p1',
-      br: 'pod-quadrant-p4',
-    })
+      const stateFor = (activeId: string, priorityId: string) =>
+        makeGameView({
+          activePlayerId: activeId,
+          players: [
+            makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: activeId === 'p1', hasPriority: priorityId === 'p1', commandList: [] }),
+            makePlayer({ playerId: 'p2', name: 'Bob', isActive: activeId === 'p2', hasPriority: priorityId === 'p2', commandList: [] }),
+            makePlayer({ playerId: 'p3', name: 'Carol', isActive: activeId === 'p3', hasPriority: priorityId === 'p3', commandList: [] }),
+            makePlayer({ playerId: 'p4', name: 'Dave', isActive: activeId === 'p4', hasPriority: priorityId === 'p4', commandList: [] }),
+          ],
+        })
 
-    for (const [activeId, priorityId] of [
-      ['p2', 'p1'],
-      ['p3', 'p4'],
-      ['p4', 'p4'],
-    ] as const) {
-      rerender(<PodBoard game={stateFor(activeId, priorityId)} />)
-      expect(seatsOf(container)).toEqual(initialSeats)
-      expect(getByTestId(`pod-quadrant-${activeId}`).getAttribute('data-active-turn')).toBe('true')
-      expect(getByTestId(`pod-quadrant-${priorityId}`).getAttribute('data-has-priority')).toBe('true')
+      const { container, rerender, getByTestId } = render(<PodBoard game={stateFor('p1', 'p1')} />)
+      const initialSeats = seatsOf(container)
+      expect(initialSeats).toEqual({
+        tl: 'pod-quadrant-p2',
+        tr: 'pod-quadrant-p3',
+        bl: 'pod-quadrant-p1',
+        br: 'pod-quadrant-p4',
+      })
+
+      for (const [activeId, priorityId] of [
+        ['p2', 'p1'],
+        ['p3', 'p4'],
+        ['p4', 'p4'],
+      ] as const) {
+        rerender(<PodBoard game={stateFor(activeId, priorityId)} />)
+        if (priorityId !== 'p1') {
+          act(() => {
+            vi.advanceTimersByTime(PRIORITY_HIGHLIGHT_DEBOUNCE_MS)
+          })
+        }
+        expect(seatsOf(container)).toEqual(initialSeats)
+        expect(getByTestId(`pod-quadrant-${activeId}`).getAttribute('data-active-turn')).toBe('true')
+        expect(getByTestId(`pod-quadrant-${priorityId}`).getAttribute('data-has-priority')).toBe('true')
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('debounces rapid bot priority passes (~175ms) without strobing while keeping human priority instant', () => {
+    vi.useFakeTimers()
+    try {
+      const stateWithPriority = (priorityId: string | null) =>
+        makeGameView({
+          activePlayerId: 'p2',
+          players: [
+            makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, hasPriority: priorityId === 'p1', commandList: [] }),
+            makePlayer({ playerId: 'p2', name: 'Bob', isActive: true, hasPriority: priorityId === 'p2', commandList: [] }),
+            makePlayer({ playerId: 'p3', name: 'Carol', hasPriority: priorityId === 'p3', commandList: [] }),
+            makePlayer({ playerId: 'p4', name: 'Dave', hasPriority: priorityId === 'p4', commandList: [] }),
+          ],
+        })
+
+      // Starts on human p1; moving to fast bots clears p1 right away without flashing rapid bots
+      const { getByTestId, rerender } = render(<PodBoard game={stateWithPriority('p1')} />)
+      expect(getByTestId('pod-quadrant-p1').getAttribute('data-has-priority')).toBe('true')
+
+      rerender(<PodBoard game={stateWithPriority('p2')} />)
+      expect(getByTestId('pod-quadrant-p1').hasAttribute('data-has-priority')).toBe(false)
+      expect(getByTestId('pod-quadrant-p2').hasAttribute('data-has-priority')).toBe(false)
+
+      act(() => {
+        vi.advanceTimersByTime(80)
+      })
+      rerender(<PodBoard game={stateWithPriority('p3')} />)
+      act(() => {
+        vi.advanceTimersByTime(80)
+      })
+      rerender(<PodBoard game={stateWithPriority('p4')} />)
+      act(() => {
+        vi.advanceTimersByTime(80)
+      })
+
+      // Still below 175ms on p4: neither p2, p3 nor p4 flashed yet
+      expect(getByTestId('pod-quadrant-p2').hasAttribute('data-has-priority')).toBe(false)
+      expect(getByTestId('pod-quadrant-p3').hasAttribute('data-has-priority')).toBe(false)
+      expect(getByTestId('pod-quadrant-p4').hasAttribute('data-has-priority')).toBe(false)
+
+      // Once p4 holds for the full debounce window, highlight settles cleanly on p4
+      act(() => {
+        vi.advanceTimersByTime(PRIORITY_HIGHLIGHT_DEBOUNCE_MS)
+      })
+      expect(getByTestId('pod-quadrant-p4').getAttribute('data-has-priority')).toBe('true')
+
+      // Moving to p2 briefly then jumping to human p1: human highlights immediately at 0ms
+      rerender(<PodBoard game={stateWithPriority('p2')} />)
+      act(() => {
+        vi.advanceTimersByTime(50)
+      })
+      expect(getByTestId('pod-quadrant-p2').hasAttribute('data-has-priority')).toBe(false)
+
+      rerender(<PodBoard game={stateWithPriority('p1')} />)
+      expect(getByTestId('pod-quadrant-p1').getAttribute('data-has-priority')).toBe('true')
+      expect(getByTestId('pod-quadrant-p4').hasAttribute('data-has-priority')).toBe(false)
+
+      // Pending opponent timer was cancelled so p2 never overwrites human priority
+      act(() => {
+        vi.advanceTimersByTime(PRIORITY_HIGHLIGHT_DEBOUNCE_MS * 2)
+      })
+      expect(getByTestId('pod-quadrant-p1').getAttribute('data-has-priority')).toBe('true')
+      expect(getByTestId('pod-quadrant-p2').hasAttribute('data-has-priority')).toBe(false)
+    } finally {
+      vi.useRealTimers()
     }
   })
 

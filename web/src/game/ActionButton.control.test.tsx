@@ -98,4 +98,21 @@ describe('ActionButton con prioridad controlada', () => {
     expect(getByRole('button', { name: /Confirm Attackers/ })).not.toBeNull()
     expect(queryByRole('button', { name: /Confirm Blockers/ })).toBeNull()
   })
+
+  it('hidePassMenu keeps the primary Pass button clean without the split toggle chevron', () => {
+    const game = makeGameView({ players: [alice(true), sim(false)] })
+    const { queryByTestId, getByRole } = render(
+      <ActionButton
+        game={game}
+        feedback={null}
+        gameId="g-1"
+        canPass
+        onPass={vi.fn()}
+        onSkip={vi.fn()}
+        hidePassMenu
+      />,
+    )
+    expect(getByRole('button', { name: /Pass Priority/ })).not.toBeNull()
+    expect(queryByTestId('pass-split-toggle')).toBeNull()
+  })
 })

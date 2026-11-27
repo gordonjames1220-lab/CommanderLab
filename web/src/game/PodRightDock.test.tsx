@@ -101,4 +101,28 @@ describe('PodRightDock', () => {
     expect(getByTestId('pod-stack-panel')).not.toBeNull()
     expect(getByTestId('pod-log-panel')).not.toBeNull()
   })
+
+  it('filters Waiting for priority spam and renders real XMage actions cleanly without raw font tags', () => {
+    setState({
+      ...initialState,
+      log: [
+        { id: 1, time: 1_700_000_000_000, text: 'Upkeep - Waiting for Bot1', from: 'partida', channel: 'game' },
+        { id: 2, time: 1_700_000_001_000, text: "Waiting for <font color='#20B2AA'>Bot2</font>", from: 'partida', channel: 'game' },
+        { id: 3, time: 1_700_000_002_000, text: "<font color='#20B2AA'>Alice</font> - Ability triggers: <font color='#87CEFA' object_id='c-9'>Rhystic Study</font> [c09] - You may draw a card unless that player pays {1}.", from: 'partida', channel: 'game' },
+      ],
+    } as never)
+    const { getByTestId } = render(
+      <PodRightDock
+        stack={<StackZone stack={{}} />}
+        stackCount={0}
+        logOpen={true}
+        onToggleLog={() => {}}
+      />,
+    )
+    const panel = getByTestId('pod-log-panel')
+    expect(panel.textContent).not.toContain('Bot1')
+    expect(panel.textContent).not.toContain('Bot2')
+    expect(panel.textContent).not.toContain('<font')
+    expect(panel.textContent).toContain('Rhystic Study')
+  })
 })

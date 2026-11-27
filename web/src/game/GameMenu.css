@@ -106,6 +106,37 @@
 
 .game-menu-check { padding: var(--sp-1) var(--sp-3); color: var(--fg-1); }
 
+.game-menu-item-fill {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+
+.game-menu-key {
+  font-family: monospace;
+  font-size: var(--fs-3xs);
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-xs);
+  border: 1px solid var(--line-2);
+  background: var(--ink-1);
+  color: var(--fg-2);
+}
+
+.game-menu-badge {
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  border-radius: var(--r-pill);
+  padding: 0 var(--sp-1h);
+  background: var(--gold-soft);
+  color: var(--gold-300);
+}
+
+.game-menu-submenu {
+  padding-left: var(--sp-2);
+  border-left: 1px solid var(--ink-4);
+  margin-left: var(--sp-2);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .game-menu-btn {
     transition: none;

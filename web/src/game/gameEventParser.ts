@@ -1,4 +1,5 @@
 import type { TranslationSchema } from '../i18n/types'
+import { cleanMageHtml } from './FormattedText'
 
 export type ActionFeedType =
   | 'turn'
@@ -105,15 +106,7 @@ export function toFeedItem(parsed: ParsedGameEvent, t: FeedT): ActionFeedItem {
 
 /** Strip XML/HTML tags, object ID suffixes [abc], and normalize spaces */
 export function cleanMageText(text: string): string {
-  return text
-    .replace(/<[^>]*>/g, '') // remove HTML tags (<font...>)
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/\s*\[[0-9a-fA-F]{2,8}\]/g, '') // remove XMage object IDs like [dcf], [a1b], [373], [9b4]
-    .replace(/\s+/g, ' ')
-    .trim()
+  return cleanMageHtml(text)
 }
 
 /** Noise patterns that should not appear as visual action cards */
@@ -301,19 +294,21 @@ export function parseGameEvent(
 
   // 8. Abilities: "[Player - ]Ability triggers: CardName [- desc] [- targeting Target]"
   //    or "Player activates ability of CardName"
-  const abilityTriggerMatch = text.match(/^(?:(.+?)\s+-\s+)?Ability\s+triggers:\s*([^-]+?)(?:\s*-\s*(.+))?$/i)
+  const abilityTriggerMatch = text.match(/^(?:(.+?)\s+-\s+)?Ability\s+triggers:\s*(.+?)(?:\s+-\s+(.+))?$/i)
   if (abilityTriggerMatch) {
+    const pName = abilityTriggerMatch[1]?.trim() || undefined
     const card = abilityTriggerMatch[2].trim()
     const rest = abilityTriggerMatch[3]?.trim() ?? ''
     const targetingMatch = rest.match(/^(.*?)(?:\s+-\s+targeting\s+(.+))?$/i)
     const desc = targetingMatch?.[1]?.trim() ?? ''
     const target = targetingMatch?.[2]?.trim()
+    const ownerExtra = pName ? { playerName: pName, isMe: isMe(pName) } : {}
     if (target) {
-      return i18n('ability', 'feed_ability_trigger_target', { card, target }, { cardName: card, targetName: target })
+      return i18n('ability', 'feed_ability_trigger_target', { card, target }, { ...ownerExtra, cardName: card, targetName: target })
     }
     return desc
-      ? i18n('ability', 'feed_ability_trigger_desc', { card, desc }, { cardName: card })
-      : i18n('ability', 'feed_ability_trigger', { card }, { cardName: card })
+      ? i18n('ability', 'feed_ability_trigger_desc', { card, desc }, { ...ownerExtra, cardName: card })
+      : i18n('ability', 'feed_ability_trigger', { card }, { ...ownerExtra, cardName: card })
   }
   const abilityActMatch = text.match(/^([^:]+?)\s+activates\s+(?:an\s+ability\s+of|the\s+ability\s+of|ability\s+of)\s+([^-]+)/i)
   if (abilityActMatch) {

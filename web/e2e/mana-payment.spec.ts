@@ -24,7 +24,7 @@ test.describe('Mana payment prefs', { tag: '@manapayment' }, () => {
 
       await expect.poll(() => MANA_ACTIONS.length, { timeout: 5000 }).toBeGreaterThanOrEqual(3)
       expect(MANA_ACTIONS).toContain('MANA_AUTO_PAYMENT_ON')
-      expect(MANA_ACTIONS).toContain('MANA_AUTO_PAYMENT_RESTRICTED_ON')
+      expect(MANA_ACTIONS).toContain('MANA_AUTO_PAYMENT_RESTRICTED_OFF')
       expect(MANA_ACTIONS).toContain('USE_FIRST_MANA_ABILITY_OFF')
 
       const menu = await openMenu(page)
@@ -37,11 +37,11 @@ test.describe('Mana payment prefs', { tag: '@manapayment' }, () => {
       expect(MANA_ACTIONS.slice(before)).toContain('MANA_AUTO_PAYMENT_OFF')
 
       const restricted = menu.locator('[data-testid="game-menu-mana-restricted"] input')
-      await expect(restricted).toBeChecked()
+      await expect(restricted).not.toBeChecked()
       const before2 = MANA_ACTIONS.length
-      await restricted.uncheck()
+      await restricted.check()
       await expect.poll(() => MANA_ACTIONS.length, { timeout: 5000 }).toBeGreaterThan(before2)
-      expect(MANA_ACTIONS.slice(before2)).toContain('MANA_AUTO_PAYMENT_RESTRICTED_OFF')
+      expect(MANA_ACTIONS.slice(before2)).toContain('MANA_AUTO_PAYMENT_RESTRICTED_ON')
     })
   })
 
@@ -70,7 +70,7 @@ test.describe('Mana payment prefs', { tag: '@manapayment' }, () => {
       expect(pageErrors).toEqual([])
 
       await expect.poll(() => MANA_PREFS.length, { timeout: 5000 }).toBeGreaterThan(0)
-      expect(MANA_PREFS[0]).toBe(true)
+      expect(MANA_PREFS[0]).toBe(false)
 
       await page.locator('.big-action-btn.interactive').click()
       await page.waitForTimeout(800)
@@ -78,10 +78,10 @@ test.describe('Mana payment prefs', { tag: '@manapayment' }, () => {
 
       const menu = await openMenu(page)
       const confirmPref = menu.locator('[data-testid="game-menu-mana-confirm"] input')
-      await expect(confirmPref).toBeChecked()
-      await confirmPref.uncheck()
+      await expect(confirmPref).not.toBeChecked()
+      await confirmPref.check()
       await expect.poll(() => MANA_PREFS.length, { timeout: 5000 }).toBeGreaterThan(1)
-      expect(MANA_PREFS[MANA_PREFS.length - 1]).toBe(false)
+      expect(MANA_PREFS[MANA_PREFS.length - 1]).toBe(true)
       await page.locator('.game-menu-overlay').click()
       await expect(menu).toBeHidden()
     })

@@ -275,5 +275,48 @@ describe('GameScreen', () => {
     const { queryByTestId, container } = show({ game: duel(), myPlayerId: 'p1', settings: { ...initialState.settings } })
     expect(queryByTestId('pod-right-dock')).toBeNull()
     expect(container.querySelector('.game-body')?.classList.contains('has-pod-dock')).toBe(false)
+    // 2-player Standard retains the strip drawer toggles and split toggle on ActionButton
+    expect(queryByTestId('drawer-tab-tracker')).not.toBeNull()
+    expect(queryByTestId('pass-split-toggle')).not.toBeNull()
+  })
+
+  it('reduces Pod HUD clutter by keeping primary Pass and PhaseBar clean while tucking skips, panels, rollback and concede in GameMenu', () => {
+    const game = { ...fourPlayerArena(), rollbackTurnsAllowed: true }
+    const { container, getByTestId, queryByTestId } = show({
+      game,
+      myPlayerId: 'p1',
+      settings: { ...initialState.settings },
+    })
+
+    // Primary PhaseBar and primary Pass/Resolve button remain directly visible and clean
+    expect(container.querySelector('.phase-bar')).not.toBeNull()
+    expect(container.querySelector('.big-action-btn')).not.toBeNull()
+
+    // Inline strip clutter and the split chevron toggle beside Pass are removed in Pod UI
+    expect(queryByTestId('pass-split-toggle')).toBeNull()
+    expect(queryByTestId('drawer-tab-tracker')).toBeNull()
+    expect(queryByTestId('drawer-tab-commander')).toBeNull()
+    expect(queryByTestId('drawer-tab-mechanics')).toBeNull()
+
+    // Compact GameMenu (⋯) exposes secondary controls and drawers on demand
+    fireEvent.click(getByTestId('game-menu-btn'))
+    const menu = getByTestId('game-menu')
+    expect(menu.querySelector('.leave-game-btn')).not.toBeNull()
+    expect(menu.querySelector('.rollback-game-btn')).not.toBeNull()
+    expect(menu.querySelector('[data-testid="game-menu-skips-toggle"]')).not.toBeNull()
+    fireEvent.click(getByTestId('game-menu-drawer-tracker'))
+    expect(getByTestId('game-drawer').getAttribute('data-tab')).toBe('tracker')
+  })
+
+  it('supports 2-player pod mode cleanly with PodRightDock and compact menu when pod layout is chosen', () => {
+    const { container, getByTestId, queryByTestId } = show({
+      game: duel(),
+      myPlayerId: 'p1',
+      settings: { ...initialState.settings, boardLayout: 'pod', boardLayoutManual: true },
+    })
+    expect(getByTestId('pod-board')).not.toBeNull()
+    expect(getByTestId('pod-right-dock')).not.toBeNull()
+    expect(container.querySelector('.game-body')?.classList.contains('has-pod-dock')).toBe(true)
+    expect(queryByTestId('pass-split-toggle')).toBeNull()
   })
 })

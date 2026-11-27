@@ -344,4 +344,65 @@ describe('ActionFeed & ActionFeedCard', () => {
     act(() => setState({ log: logEntries('one', 'two', 'three') }))
     expect(box.top).toBe(0)
   })
+
+  it('filters out "Waiting for <player>" priority spam while keeping game actions and Rhystic Study triggers clean of <font> tags', () => {
+    act(() => {
+      handleMessage({
+        type: 'event',
+        method: 'GAME_UPDATE_AND_INFORM',
+        messageId: 1,
+        objectId: 'g-1',
+        data: { message: "Upkeep - Waiting for <font color='#20B2AA'>Bot1</font>" },
+      } as never)
+      handleMessage({
+        type: 'event',
+        method: 'CHATMESSAGE',
+        messageId: 2,
+        objectId: 'g-1',
+        data: {
+          username: '',
+          messageType: 'GAME',
+          message: "<font color='#20B2AA'>Alice</font> casts <font color='#87CEFA' object_id='c-1'>Arcane Signet</font> [c01] from Hand",
+        },
+      } as never)
+      handleMessage({
+        type: 'event',
+        method: 'CHATMESSAGE',
+        messageId: 3,
+        objectId: 'g-1',
+        data: {
+          username: '',
+          messageType: 'GAME',
+          message: "<font color='#20B2AA'>Bob</font> - Ability triggers: <font color='#87CEFA' object_id='c-2'>Rhystic Study</font> [c02] - You may draw a card unless that player pays {1}.",
+        },
+      } as never)
+      // Simulate legacy/direct waiting entry in log as well
+      setState({
+        log: [
+          ...(logEntries('Waiting for Bot2', 'Precombat Main - Waiting for Bot3')),
+          { id: 100, time: 1_700_000_005_000, text: "<font color='#20B2AA'>Alice</font> draws a card", from: 'game', channel: 'game' as const },
+          { id: 101, time: 1_700_000_006_000, text: "<font color='#FFD700'><font color='#20B2AA'>Alice</font> casts <font color='#87CEFA' object_id='c-1'>Arcane Signet</font></font>", from: 'game', channel: 'game' as const },
+          { id: 102, time: 1_700_000_007_000, text: "<font color='#20B2AA'>Bob</font> - Ability triggers: <font color='#87CEFA' object_id='c-2'>Rhystic Study</font> [c02] - You may draw a card unless that player pays {1}.", from: 'game', channel: 'game' as const },
+          { id: 103, time: 1_700_000_008_000, text: "<font color='#20B2AA'>Carol</font> loses 3 life", from: 'game', channel: 'game' as const },
+        ],
+      })
+    })
+
+    const { container, getByText } = render(<ActionFeed />)
+    expect(container.textContent).not.toContain('Bot2')
+    expect(container.textContent).not.toContain('Bot3')
+    expect(container.textContent).not.toContain('<font')
+    expect(container.textContent).toContain('Arcane Signet')
+    expect(container.textContent).toContain('Rhystic Study')
+    expect(container.textContent).toContain('Carol')
+    expect(container.textContent).toContain('Alice')
+
+    // Raw text view also filters waiting spam and strips <font> tags cleanly
+    fireEvent.click(getByText('Texto'))
+    expect(container.textContent).not.toContain('Waiting for Bot2')
+    expect(container.textContent).not.toContain('Waiting for Bot3')
+    expect(container.textContent).not.toContain('<font')
+    expect(container.textContent).toContain('Rhystic Study')
+    expect(container.textContent).toContain('Arcane Signet')
+  })
 })

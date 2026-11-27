@@ -3,6 +3,7 @@ import { useStore } from '../state/store'
 import { useTranslation } from '../i18n'
 import { parseGameEvent, toFeedItem, type ActionFeedItem } from './gameEventParser'
 import { cleanMageHtml } from './FormattedText'
+import { isWaitingForMessage } from './waitingState'
 
 export function useFeedItems(): ActionFeedItem[] {
   const { t } = useTranslation()
@@ -15,6 +16,7 @@ export function useFeedItems(): ActionFeedItem[] {
     for (let i = 0; i < log.length; i++) {
       const entry = log[i]
       if ((entry.channel ?? 'game') !== 'game') continue
+      if (isWaitingForMessage(entry.text)) continue
       const key = `${entry.time}-${entry.text}`
       if (seenRaw.has(key)) continue
       seenRaw.add(key)

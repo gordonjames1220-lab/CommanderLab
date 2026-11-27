@@ -75,11 +75,18 @@ describe('ManaBar smart mana payment', () => {
     expect(sendPlayerUUID.mock.calls[0][1]).toBe('g1')
   })
 
-  it('MNA-7: does nothing while the toggle is off (default)', async () => {
+  it('MNA-7: does nothing while the toggle is off', async () => {
     setSetting('manaPayment', { ...DEFAULT_MANA_PAYMENT, smart: false })
     render(<ManaBar form={form(prompt('Pay {G}{1}'))} />)
     await new Promise((r) => setTimeout(r, 20))
     expect(sendPlayerUUID).not.toHaveBeenCalled()
+  })
+
+  it('MNA-7: default mana payment auto-taps cleanly for a 2-drop mana rock like Arcane Signet', async () => {
+    setSetting('manaPayment', { ...DEFAULT_MANA_PAYMENT })
+    render(<ManaBar form={form(prompt('Pay {2} Arcane Signet [101]'))} />)
+    await waitFor(() => expect(sendPlayerUUID).toHaveBeenCalledTimes(1))
+    expect(['f1', 'f2']).toContain(sendPlayerUUID.mock.calls[0][0])
   })
 
   it('MNA-7: does nothing while the prompt form is busy', async () => {
