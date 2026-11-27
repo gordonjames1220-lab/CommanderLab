@@ -457,9 +457,9 @@ export default function SpectatorStagingScreen({
     <div className="spectator-staging-screen">
       <header className="staging-top-header">
         <div className="staging-brand">
-          <img src="/logo.jpeg" alt="XMage Nexus" className="staging-logo" />
+          <img src="/favicon.svg" alt="CommanderLab" className="staging-logo" />
           <div className="staging-titles">
-            <h1 className="staging-main-title">XMage Nexus</h1>
+            <h1 className="staging-main-title">CommanderLab</h1>
             <span className="staging-subtitle">{t('lobby', 'staging_title')}</span>
           </div>
         </div>

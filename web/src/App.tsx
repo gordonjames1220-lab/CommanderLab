@@ -197,7 +197,7 @@ export default function App() {
           <div className="login-wrap">
             <div className="login-card panel connecting-splash">
               <div className="login-header">
-                <img src="/logo.jpeg" alt="XMage Nexus" className="login-logo-img" />
+                <img src="/favicon.svg" alt="CommanderLab" className="login-logo-img" />
                 <p className="subtitle">{t('common', 'connecting_server')}</p>
               </div>
               <ManaPips />

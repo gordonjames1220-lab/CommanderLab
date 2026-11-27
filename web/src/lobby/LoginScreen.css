@@ -151,8 +151,8 @@
   height: 124px;
   object-fit: cover;
   border-radius: 50%;
-  border: 2px solid var(--gold-line);
-  box-shadow: 0 0 34px rgb(var(--brand-rgb) / 0.4), 0 0 12px rgb(var(--gold-rgb) / 0.25);
+  border: 2px solid var(--brand-line);
+  box-shadow: 0 0 28px rgb(var(--brand-rgb) / 0.28);
   display: block;
   margin: 0 auto var(--sp-1h) auto;
   align-self: center;

@@ -44,7 +44,9 @@ describe('SetupWizard', () => {
     expect(screen.getByTestId('setup-counter').textContent).toContain('2')
 
     next()
-    expect(screen.getByTestId('setup-preset-official')).toBeTruthy()
+    expect(screen.getByTestId('setup-preset-local')).toBeTruthy()
+    expect(screen.queryByTestId('setup-preset-official')).toBeNull()
+    expect(screen.queryByTestId('setup-preset-xdhs')).toBeNull()
     fireEvent.click(screen.getByTestId('setup-back'))
     expect(screen.getByTestId('setup-username')).toBeTruthy()
     next(2)
@@ -98,7 +100,7 @@ describe('SetupWizard', () => {
       next()
       fireEvent.change(screen.getByTestId('setup-username'), { target: { value: 'nuevo' } })
       next()
-      fireEvent.click(screen.getByTestId('setup-preset-official'))
+      fireEvent.click(screen.getByTestId('setup-preset-local'))
       next(3)
       fireEvent.click(screen.getByTestId('setup-enter'))
     } finally {
@@ -108,7 +110,7 @@ describe('SetupWizard', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
     const saved = loadConn()
     expect(saved?.username).toBe('nuevo')
-    expect(saved?.serverHost).toBe('beta.xmage.today')
+    expect(saved?.serverHost).toBe('localhost')
     expect(seen).toHaveLength(1)
   })
 
@@ -182,15 +184,13 @@ describe('SetupWizard', () => {
     expect(isSetupDone()).toBe(false)
   })
 
-  it('LBY-3: disables the account password with the official (beta) preset', () => {
+  it('hides public server presets and allows local + custom presets', () => {
     render(<SetupWizard onClose={() => {}} />)
     next(2)
-    fireEvent.click(screen.getByTestId('setup-preset-official'))
-    fireEvent.click(screen.getByTestId('setup-back'))
-    const pw = screen.getByTestId('setup-password') as HTMLInputElement
-    expect(pw.disabled).toBe(true)
-    expect(pw.value).toBe('')
-    expect(screen.getByText(/no usa contraseña|no password/i)).toBeTruthy()
+    expect(screen.queryByTestId('setup-preset-official')).toBeNull()
+    expect(screen.queryByTestId('setup-preset-xdhs')).toBeNull()
+    expect(screen.getByTestId('setup-preset-local')).toBeTruthy()
+    expect(screen.getByTestId('setup-preset-custom')).toBeTruthy()
   })
 
   it('bloquea avanzar con el nombre vacío y lo exige al entrar (AUDIT)', () => {

@@ -67,9 +67,9 @@ export default function LobbyHeader({
   return (
     <header className="lobby-topstrip">
       <div className="lobby-brand-col">
-        <img src="/logo.jpeg" alt="XMage Nexus" className="lobby-brand-logo" />
+        <img src="/favicon.svg" alt="CommanderLab" className="lobby-brand-logo" />
         <div className="lobby-brand-titles">
-          <h1 className="lobby-main-heading">XMage Nexus</h1>
+          <h1 className="lobby-main-heading">CommanderLab</h1>
           <span className="conn-info">
             <span className="conn-status-dot" />
             <span className="conn-info-text">

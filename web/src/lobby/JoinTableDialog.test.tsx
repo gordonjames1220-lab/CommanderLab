@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import JoinTableDialog from './JoinTableDialog'
 import { getState, setState } from '../state/state'
+import { DEFAULT_DECK } from './decks'
 import type { TableView } from '../net/types'
 
 function memoryStorage(): Storage {
@@ -16,7 +17,13 @@ function memoryStorage(): Storage {
   }
 }
 
-beforeEach(() => { vi.stubGlobal('localStorage', memoryStorage()) })
+beforeEach(() => {
+  const storage = memoryStorage()
+  storage.setItem('mage_decks_v2', JSON.stringify([
+    { ...DEFAULT_DECK, id: 'test-bolt', format: 'Modern', colors: ['R'], createdAt: 1, updatedAt: 1, source: 'custom' },
+  ]))
+  vi.stubGlobal('localStorage', storage)
+})
 afterEach(() => {
   cleanup()
   setState({ conn: null, myDeck: null } as never)
@@ -68,7 +75,7 @@ describe('JoinTableDialog', () => {
     )
 
     expect(getByText("Diana's Modern Arena")).not.toBeNull()
-    expect(getByText('Modern')).not.toBeNull()
+    expect(getAllByText('Modern').length).toBeGreaterThanOrEqual(1)
     expect(getByText('Constructed - Modern · Two Player Duel')).not.toBeNull()
     expect(getByText('Diana')).not.toBeNull()
     expect(getByText('1/2 jugadores')).not.toBeNull()
@@ -176,21 +183,21 @@ describe('JoinTableDialog', () => {
     fireEvent.click(getByText('Guardar y Seleccionar'))
 
     await waitFor(() => expect(getByText(/Unirse con "My Red Burn"/i)).not.toBeNull())
-    const stored = JSON.parse(localStorage.getItem('mage_decks_v2') ?? '[]')
-    expect(stored).toHaveLength(1)
-    expect(stored[0]).toMatchObject({ name: 'My Red Burn', format: 'Standard', source: 'imported' })
-    expect(stored[0].id).toBeTruthy()
-    expect(stored[0].cards).toHaveLength(2)
+    const stored = JSON.parse(localStorage.getItem('mage_decks_v2') ?? '[]') as Array<Record<string, unknown>>
+    const imported = stored.find((d) => d.name === 'My Red Burn')
+    expect(imported).toMatchObject({ name: 'My Red Burn', format: 'Standard', source: 'imported' })
+    expect(imported?.id).toBeTruthy()
+    expect(imported?.cards).toHaveLength(2)
     // nada va ya a la lista legacy
     expect(localStorage.getItem('mage_custom_decks')).toBeNull()
   })
 
   it('DCK-31: a list with no cards is refused and nothing is saved', async () => {
+    localStorage.removeItem('mage_decks_v2')
     const { getByText, getByPlaceholderText, findByText } = render(
       <JoinTableDialog table={MOCK_TABLE} onClose={vi.fn()} onJoin={vi.fn().mockResolvedValue(undefined)} />
     )
 
-    fireEvent.click(getByText('Pegar mazo nuevo…'))
     fireEvent.change(getByPlaceholderText(/Pega aquí la lista de cartas/i), { target: { value: 'no cards here' } })
     fireEvent.click(getByText('Guardar y Seleccionar'))
 

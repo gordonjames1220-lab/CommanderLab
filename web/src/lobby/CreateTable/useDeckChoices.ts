@@ -63,12 +63,5 @@ export function useDeckChoices(storeDeck: Deck | null, setSeatConfigs: Dispatch<
     if (d) setSeatConfigs((prev) => prev.map((s) => !isHumanSeatType(s.type) ? { ...s, deckName: deckRef(d) } : s))
   }
 
-  const adoptStarterDecks = (decks: Deck[], mine: Deck, botDeck: Deck) => {
-    setAvailableDecks((prev) => [...prev, ...decks])
-    setMyDeckState(mine)
-    setSimDeck((current) => current ?? botDeck)
-    setSeatConfigs((prev) => prev.map((s) => !isHumanSeatType(s.type) && !s.deckName ? { ...s, deckName: deckRef(botDeck) } : s))
-  }
-
-  return { availableDecks, decksLoaded, myDeck, simDeck, findDeck, selectMyDeck, selectGlobalSimDeck, adoptStarterDecks }
+  return { availableDecks, decksLoaded, myDeck, simDeck, findDeck, selectMyDeck, selectGlobalSimDeck }
 }

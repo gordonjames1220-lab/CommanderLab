@@ -1,4 +1,3 @@
-import Tabs from '../ui/Tabs'
 import Button from '../ui/Button'
 import Select from '../ui/Select'
 import DropdownMenu from '../ui/DropdownMenu'
@@ -14,53 +13,18 @@ import { getDeckStorage } from './storage'
 import type { DeckV2 } from './types'
 import { MAX_DECKS, deckMainCount, isEmptyDraft, makeDeckId } from './types'
 import { ALL_FORMATS } from './formatRules'
-import { bundledDecks, type DeckCard } from '../lobby/decks'
+import type { DeckCard } from '../lobby/decks'
 import Icon from '../ui/Icon'
-import { DeckBrowser } from './DeckBrowser'
 import { cloneDeckForEdit } from './cloneDeck'
 import { DeckInspectorModal } from './DeckInspectorModal'
 import { DeckExportDialog } from './DeckExportDialog'
 import type { DeckExportKind } from './exportDeckFile'
 import { ImportDeckDialog } from './ImportDeckDialog'
-import type { MetaDeckItem } from './metaDeckCatalog'
 import { ManaPip } from './ArenaManaSymbols'
 import { useTranslation } from '../i18n'
 import { alertDialog, confirmDialog } from '../ui/confirmDialog'
 import { downloadBlob } from '../utils/download'
 import './DecksGallery.css'
-
-function inferDeckColors(cards: DeckCard[]): ('W' | 'U' | 'B' | 'R' | 'G')[] {
-  const set = new Set<'W' | 'U' | 'B' | 'R' | 'G'>()
-  for (const c of cards) {
-    const n = c.cardName.toLowerCase()
-    if (n.includes('island') || n.includes('isla')) set.add('U')
-    if (n.includes('mountain') || n.includes('montaña')) set.add('R')
-    if (n.includes('plains') || n.includes('llanura')) set.add('W')
-    if (n.includes('swamp') || n.includes('pantano')) set.add('B')
-    if (n.includes('forest') || n.includes('bosque')) set.add('G')
-    if (n.includes('bolt') || n.includes('blaze') || n.includes('goblin') || n.includes('trail')) set.add('R')
-    if (n.includes('charm')) {
-      set.add('R')
-      set.add('W')
-    }
-  }
-  return [...set].sort()
-}
-
-function preconToV2(): DeckV2[] {
-  const now = Date.now()
-  return bundledDecks().map((d, i) => ({
-    ...d,
-    id: `precon-${i}-${d.name}`,
-    format: d.cards.reduce((s, c) => s + c.amount, 0) >= 99 ? 'Commander' as const : 'Freeform' as const,
-    colors: inferDeckColors(d.cards),
-    coverCard: d.commanders?.[0] ?? d.cards[0],
-    commanderCard: d.commanders?.[0],
-    createdAt: now - 1000000 - i * 1000,
-    updatedAt: now - 1000000 - i * 1000,
-    source: 'precon' as const,
-  }))
-}
 
 function cardsFingerprint(cards: DeckCard[]): string {
   return cards.map((c) => `${c.setCode}/${c.cardNumber}:${c.cardName}x${c.amount}`).join('|')
@@ -95,7 +59,6 @@ export function mergeEnrichedColors(current: DeckV2[], enriched: DeckV2[]): Deck
 
 export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void }) {
   const { t } = useTranslation()
-  const [mainView, setMainView] = useState<'my-decks' | 'browser'>('my-decks')
   const [decks, setDecks] = useState<DeckV2[]>([])
   const [search, setSearch] = useState('')
   const [colorFilter, setColorFilter] = useState<Set<string>>(new Set())
@@ -116,14 +79,12 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
   const [enriching, setEnriching] = useState(false)
 
   const storage = useMemo(() => getDeckStorage(), [])
-  const precon = useMemo(() => preconToV2(), [])
 
   const load = async () => {
     const custom = await storage.list()
-    const loaded = [...custom, ...precon]
-    setDecks(loaded)
+    setDecks(custom)
     setSelectedId((prev) => {
-      if (pruneSelectedId(loaded, prev)) return prev
+      if (pruneSelectedId(custom, prev)) return prev
       return custom.length > 0 ? custom[0].id : null
     })
   }
@@ -239,23 +200,15 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
     onEdit(empty.id)
   }
 
-  const handleCloneFromBrowser = async (d: MetaDeckItem | DeckV2): Promise<DeckV2> => {
-    const v2 = cloneDeckForEdit(d)
-    await storage.put(v2)
-    await load()
-    setSelectedId(v2.id)
-    return v2
-  }
-
-  // Los precons viven solo en memoria (bundled) y los MetaDeckItem no están en
-  // storage: al editar hay que clonarlos primero, o el builder queda en
-  // "Cargando..." porque no existen en storage.
-  const openForEdit = async (d: DeckV2 | MetaDeckItem) => {
-    if ('source' in d && d.source !== 'precon') {
+  const openForEdit = async (d: DeckV2) => {
+    if (d.source !== 'precon') {
       onEdit(d.id)
       return
     }
-    const cloned = await handleCloneFromBrowser(d)
+    const cloned = cloneDeckForEdit(d)
+    await storage.put(cloned)
+    await load()
+    setSelectedId(cloned.id)
     onEdit(cloned.id)
   }
 
@@ -263,7 +216,6 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
     await storage.put(deck)
     await load()
     setSelectedId(deck.id)
-    setMainView('my-decks')
   }
 
   const handleDelete = async () => {
@@ -314,13 +266,13 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
     const customDecks = await storage.list()
     if (customDecks.length === 0) return
     const payload = {
-      app: 'xmage-nexus',
+      app: 'commanderlab',
       version: 2,
       exportedAt: new Date().toISOString(),
       decks: customDecks,
     }
     const text = JSON.stringify(payload, null, 2)
-    downloadBlob(new Blob([text], { type: 'application/json;charset=utf-8' }), `xmage-nexus-decks-backup-${new Date().toISOString().slice(0, 10)}.json`)
+    downloadBlob(new Blob([text], { type: 'application/json;charset=utf-8' }), `commanderlab-decks-backup-${new Date().toISOString().slice(0, 10)}.json`)
   }
 
   const restoreBackupText = async (text: string): Promise<number> => {
@@ -380,19 +332,7 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
       <header className="decks-gallery-top">
         <div className="decks-gallery-header-row">
           <div className="decks-gallery-header-left">
-            <h1 className="decks-title">{t('decks', 'my_decks').toUpperCase()}</h1>
-
-            <Tabs
-              variant="segmented"
-              size="sm"
-              className="gallery-view-tabs"
-              value={mainView}
-              onChange={setMainView}
-              items={[
-                { id: 'my-decks', icon: 'package', label: `${t('decks', 'my_decks')} (${customCount})` },
-                { id: 'browser', icon: 'globe', label: t('decks', 'popular_meta') },
-              ]}
-            />
+            <h1 className="decks-title">{t('decks', 'my_decks').toUpperCase()} ({customCount})</h1>
           </div>
 
           <div className="decks-gallery-header-right">
@@ -419,17 +359,14 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
             <Button variant="primary" size="sm" data-testid="decks-import-cta" onClick={() => setShowImportDialog(true)}>
               <Icon name="download" size={14} /> {t('decks', 'import_deck')}
             </Button>
-            {mainView === 'my-decks' && (
-              <div className="decks-counter">{customCount}/{MAX_DECKS}</div>
-            )}
-            {enriching && mainView === 'my-decks' && (
+            <div className="decks-counter">{customCount}/{MAX_DECKS}</div>
+            {enriching && (
               <span className="decks-enriching" role="status" aria-live="polite">{t('common', 'loading')}…</span>
             )}
           </div>
         </div>
 
-        {mainView === 'my-decks' && (
-          <div className="decks-filters">
+        <div className="decks-filters">
             <Select
               value={formatFilter}
               onChange={setFormatFilter}
@@ -479,10 +416,8 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
               </ChipButton>
             </div>
           </div>
-        )}
       </header>
 
-      {mainView === 'my-decks' ? (
         <>
           <div className={`decks-grid ${density === 'compact' ? 'decks-grid--compact' : ''}`} onDragOver={(e) => e.preventDefault()} onDrop={async (e) => {
             e.preventDefault()
@@ -514,9 +449,6 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
                   </Button>
                   <Button variant="subtle" size="sm" data-testid="decks-empty-import" onClick={() => setShowImportDialog(true)}>
                     <Icon name="download" size={14} /> {t('decks', 'import_deck')}
-                  </Button>
-                  <Button variant="subtle" size="sm" data-testid="decks-empty-browse" onClick={() => setMainView('browser')}>
-                    <Icon name="globe" size={14} /> {t('decks', 'popular_meta')}
                   </Button>
                 </div>
                 {search.trim() && (
@@ -566,14 +498,6 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
             }} />
           </footer>
         </>
-      ) : (
-        <div className="decks-browser-pane">
-          <DeckBrowser
-            onCloneDeck={handleCloneFromBrowser}
-            onOpenBuilder={(deckId) => onEdit(deckId)}
-          />
-        </div>
-      )}
 
       {showImportDialog && (
         <ImportDeckDialog
@@ -593,7 +517,7 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
           onClose={() => setInspectingDeck(null)}
           onEdit={(deckToEdit) => {
             setInspectingDeck(null)
-            void openForEdit(deckToEdit)
+            void openForEdit(deckToEdit as DeckV2)
           }}
           onCopy={handleClone}
           onSelectCover={inspectingDeck.source === 'precon' ? undefined : handleSelectCover}

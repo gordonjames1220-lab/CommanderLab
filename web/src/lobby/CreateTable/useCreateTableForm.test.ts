@@ -5,7 +5,7 @@ import { requestDeckValidation } from '../DeckIssuesDialog'
 import { useCreateTableForm } from './useCreateTableForm'
 import { getState, setState } from '../../state/store'
 import { STORAGE_KEY } from './constants'
-import { deckRef } from '../decks'
+import { DEFAULT_DECK, STABLE_DECK, deckRef, saveCustomDecks } from '../decks'
 
 vi.mock('../../net/commands', () => ({
   getGameTypes: vi.fn(),
@@ -35,6 +35,7 @@ beforeEach(() => {
     setItem: (k: string, v: string) => { ls.set(k, v) },
     removeItem: (k: string) => { ls.delete(k) },
   })
+  saveCustomDecks([DEFAULT_DECK, STABLE_DECK])
   vi.mocked(cmds.getGameTypes).mockReset().mockResolvedValue([
     { name: 'Two Player Duel', minPlayers: 2, maxPlayers: 2 },
     { name: 'Free For All', minPlayers: 3, maxPlayers: 10 },
@@ -88,11 +89,11 @@ function giveSeatItsOwnDeck(m: Awaited<ReturnType<typeof mount>>, idx: number): 
   act(() => m.form().setSeatDeck(idx, deckRef(other!)))
 }
 
-describe('defaults match the official client', () => {
-  it('opens as a limited duel of "Game" with 2 wins, multiple-player attack and EDH power level 0', async () => {
+describe('defaults match CommanderLab table creation rules', () => {
+  it('opens as a Modern duel of "Game" with 2 wins, multiple-player attack and EDH power level 0', async () => {
     const m = await mount()
     expect(m.form().name).toBe('Game')
-    expect(m.form().deckType).toBe('Limited')
+    expect(m.form().deckType).toBe('Constructed - Modern')
     expect(m.form().wins).toBe(2)
     expect(m.form().attackOption).toBe('MULTIPLE')
     expect(m.form().edhPowerLevel).toBe(0)
@@ -110,7 +111,7 @@ describe('table category', () => {
     const m = await mount()
     act(() => m.form().setTableCategory('multi'))
     expect(m.form().gameType).toBe('Free For All')
-    expect(m.form().deckType).toBe('Limited')
+    expect(m.form().deckType).toBe('Constructed - Modern')
     expect(m.form().numPlayers).toBe(4)
 
     act(() => m.form().setTableCategory('duel'))

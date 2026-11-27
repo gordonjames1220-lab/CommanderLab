@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deckTypeFamily, groupGameTypes, visualOf } from './formatFamily'
+import { deckTypeFamily, filterExposedDeckTypes, filterExposedGameTypes, groupGameTypes, visualOf } from './formatFamily'
 import type { GameTypeInfo } from '../../net/commands'
 
 describe('deckTypeFamily', () => {
@@ -61,5 +61,45 @@ describe('groupGameTypes', () => {
   it('reports the player range of each mode', () => {
     const commander = bases.find((b) => b.label === 'Commander')!
     expect(commander.modes.map((m) => m.meta)).toEqual(['2–2', '3–10'])
+  })
+})
+
+describe('table format filters', () => {
+  it('exposes only Commander, Pauper Commander, Pauper, Modern, and Standard deck types', () => {
+    const filtered = filterExposedDeckTypes([
+      'Constructed - Standard',
+      'Constructed - Pioneer',
+      'Constructed - Modern',
+      'Constructed - Legacy',
+      'Constructed - Pauper',
+      'Constructed - Vintage',
+      'Variant Magic - Commander',
+      'Variant Magic - Pauper Commander',
+      'Variant Magic - Oathbreaker',
+      'Variant Magic - Brawl',
+      'Limited',
+    ])
+    expect(filtered).toEqual([
+      'Constructed - Standard',
+      'Constructed - Modern',
+      'Constructed - Pauper',
+      'Variant Magic - Commander',
+      'Variant Magic - Pauper Commander',
+    ])
+  })
+
+  it('exposes only duel and multiplayer game types needed for the supported formats', () => {
+    const filtered = filterExposedGameTypes([
+      ...gameTypes,
+      { name: 'Brawl Two Player Duel', minPlayers: 2, maxPlayers: 2 },
+      { name: 'Oathbreaker Free For All', minPlayers: 3, maxPlayers: 10 },
+      { name: 'Momir Basic Two Player Duel', minPlayers: 2, maxPlayers: 2 },
+    ])
+    expect(filtered.map((g) => g.name)).toEqual([
+      'Two Player Duel',
+      'Free For All',
+      'Commander Two Player Duel',
+      'Commander Free For All',
+    ])
   })
 })

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CreateTableDialog from '../CreateTableDialog'
 import { STORAGE_KEY } from './constants'
 import { setState } from '../../state/state'
-import { formatValue, pickFormat } from './formatGalleryTestUtils'
 import type { DeckV2 } from '../../decks/types'
 
 const stored = vi.hoisted(() => ({ decks: [] as DeckV2[] }))
@@ -50,43 +49,18 @@ describe('Create Table for a player with no decks', () => {
     setState({ conn: null, myDeck: null } as never)
   })
 
-  it('offers the starter decks on the seats step and seats me with the first one', async () => {
+  it('does not offer built-in starter decks and shows missing deck warning', async () => {
     render(<CreateTableDialog onClose={() => {}} />)
     fireEvent.click(
       screen.getAllByRole('button', { name: /Multijugador|Multiplayer/ })
         .find((b) => (b as HTMLElement).classList.contains('wizard-step'))!,
     )
-    const add = await screen.findByTestId('starter-decks-add')
-    fireEvent.click(add)
-
-    await waitFor(() => expect(screen.queryByTestId('starter-decks-offer')).toBeNull())
-    expect(stored.decks.map((d) => d.name)).toEqual(['Mono Red Burn', 'Mono White Humans', 'Krenko: Goblin Mob Army'])
-    expect(selectedCard(/Mazo activo|Active deck/i)?.textContent).toContain('Mono Red Burn')
-    // the default extra seat waits for a human rival: no bot, no bot-deck picker
-    fireEvent.click(screen.getByTestId('seat-node-1'))
-    expect(screen.queryByRole('radiogroup', { name: /Mazo plaza 2|Seat 2 deck/i })).toBeNull()
-    // opting into the Mad AI gives the seat a valid (non-empty) deck without a "need a deck" warning
-    fireEvent.click(screen.getByRole('radio', { name: /Mad/ }))
-    const botDeck = await screen.findByRole('radiogroup', { name: /Mazo plaza 2|Seat 2 deck/i })
-    expect(selectedCard(/Mazo plaza 2|Seat 2 deck/i, botDeck)).not.toBeNull()
-    expect(screen.queryByText(/Necesitas un mazo|You need a deck/i)).toBeNull()
+    await waitFor(() => expect(screen.getByText(/Necesitas un mazo|You need a deck/i)).toBeTruthy())
+    expect(screen.queryByTestId('starter-decks-offer')).toBeNull()
+    expect(screen.queryByTestId('starter-decks-add')).toBeNull()
   })
 
-  it('seats me with the Commander starter at a Commander table', async () => {
-    render(<CreateTableDialog onClose={() => {}} />)
-    await pickFormat('format-game-type', 'Commander Two Player Duel')
-    await pickFormat('format-deck-type', 'Variant Magic - Commander')
-    expect(formatValue('format-deck-type')).toBe('Variant Magic - Commander')
-    fireEvent.click(
-      screen.getAllByRole('button', { name: /Multijugador|Multiplayer/ })
-        .find((b) => (b as HTMLElement).classList.contains('wizard-step'))!,
-    )
-    fireEvent.click(await screen.findByTestId('starter-decks-add'))
-    await waitFor(() => expect(screen.queryByTestId('starter-decks-offer')).toBeNull())
-    expect(selectedCard(/Mazo activo|Active deck/i)?.textContent).toContain('Krenko')
-  })
-
-  it('stays out of the way once the player has decks', async () => {
+  it('shows the stored player deck once the player has decks', async () => {
     stored.decks = [{ id: 'd1', name: 'Mine', cards: [{ cardName: 'Island', setCode: 'LEA', cardNumber: '288', amount: 60 }], sideboard: [], format: 'Modern', colors: ['U'], createdAt: 1, updatedAt: 1, source: 'custom' } as DeckV2]
     render(<CreateTableDialog onClose={() => {}} />)
     fireEvent.click(

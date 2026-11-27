@@ -208,12 +208,10 @@ describe('DecksGallery footer (C.13-mayores §1–§2)', () => {
     await waitFor(() => expect(storeState.decks.length).toBe(0))
   })
 
-  it('el borrado de precon queda deshabilitado con marca visible', async () => {
+  it('no incluye mazos precon integrados cuando el almacenamiento está vacío', async () => {
     render(<DecksGallery onEdit={() => {}} />)
-    fireEvent.click(await screen.findByText('Mage Web bolt'))
-    const delBtn = await screen.findByText('Eliminar')
-    expect((delBtn.closest('button') as HTMLButtonElement).disabled).toBe(true)
-    expect(delBtn.closest('button')?.getAttribute('title')).toContain('Precon')
+    await waitFor(() => expect(document.querySelector('.decks-grid')).not.toBeNull())
+    expect(document.querySelectorAll('.deck-box:not(.deck-box-create)').length).toBe(0)
   })
 })
 
@@ -234,7 +232,7 @@ describe('DecksGallery enriching (C.13 nit: progreso Scryfall)', () => {
 })
 
 describe('DecksGallery empty state (gallery polish)', () => {
-  it('sin resultados muestra vacío con accesos crear / importar / ver populares', async () => {
+  it('sin resultados muestra vacío con accesos crear / importar', async () => {
     storeState.decks = [customDeck()]
     render(<DecksGallery onEdit={() => {}} />)
     await screen.findAllByText('Mi Burn')
@@ -243,7 +241,7 @@ describe('DecksGallery empty state (gallery polish)', () => {
     expect(await screen.findByTestId('decks-empty')).not.toBeNull()
     expect(screen.getByTestId('decks-empty-create')).not.toBeNull()
     expect(screen.getByTestId('decks-empty-import')).not.toBeNull()
-    expect(screen.getByTestId('decks-empty-browse')).not.toBeNull()
+    expect(screen.queryByTestId('decks-empty-browse')).toBeNull()
   })
 
   it('DCK-2: picking a backup file clears the restore picker without an unhandled rejection', async () => {
@@ -318,15 +316,11 @@ describe('DecksGallery empty state (gallery polish)', () => {
     expect(onEdit).toHaveBeenCalledTimes(1)
   })
 
-  it('DCK-5: Open on a precon clones it first and opens the clone', async () => {
-    const onEdit = vi.fn()
-    render(<DecksGallery onEdit={onEdit} />)
-    fireEvent.click(await screen.findByText('Mage Web bolt'))
-    fireEvent.click(screen.getByRole('button', { name: t('decks', 'editor_open') }))
-    await waitFor(() => expect(onEdit).toHaveBeenCalledTimes(1))
-    const openedId = onEdit.mock.calls[0][0] as string
-    expect(openedId.startsWith('precon-')).toBe(false)
-    expect(storeState.decks.find((d) => d.id === openedId)?.source).toBe('custom')
+  it('DCK-5: Popular Meta tab and precon clone flow are removed', async () => {
+    render(<DecksGallery onEdit={() => {}} />)
+    await waitFor(() => expect(document.querySelector('.decks-grid')).not.toBeNull())
+    expect(document.querySelector('.gallery-view-tabs')).toBeNull()
+    expect(screen.queryByText('Mage Web bolt')).toBeNull()
   })
 })
 

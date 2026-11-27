@@ -1,6 +1,41 @@
 import type { GameTypeInfo } from '../../net/commands'
 import type { IconName } from '../../ui/Icon'
 
+export const EXPOSED_GAME_TYPE_NAMES = new Set<string>([
+  'Two Player Duel',
+  'Free For All',
+  'Commander Two Player Duel',
+  'Commander Free For All',
+  'Pauper Commander Two Player Duel',
+  'Pauper Commander Free For All',
+])
+
+export const EXPOSED_DECK_TYPE_NAMES = new Set<string>([
+  'Constructed - Standard',
+  'Constructed - Modern',
+  'Constructed - Pauper',
+  'Variant Magic - Commander',
+  'Variant Magic - Pauper Commander',
+])
+
+export function isExposedGameType(name: string): boolean {
+  return EXPOSED_GAME_TYPE_NAMES.has(name) || /pauper\s*commander/i.test(name)
+}
+
+export function isExposedDeckType(name: string): boolean {
+  return EXPOSED_DECK_TYPE_NAMES.has(name) || /pauper\s*commander/i.test(name)
+}
+
+export function filterExposedGameTypes(items: GameTypeInfo[]): GameTypeInfo[] {
+  const filtered = items.filter((g) => isExposedGameType(g.name))
+  return filtered.length > 0 ? filtered : items
+}
+
+export function filterExposedDeckTypes(deckTypes: string[]): string[] {
+  const filtered = deckTypes.filter((d) => isExposedDeckType(d))
+  return filtered.length > 0 ? filtered : deckTypes
+}
+
 export type DeckFamily = 'constructed' | 'block' | 'variant' | 'limited'
 export type GameFamily = 'classic' | 'variant'
 export type Tone = 'gold' | 'brand' | 'violet' | 'ok' | 'warn'

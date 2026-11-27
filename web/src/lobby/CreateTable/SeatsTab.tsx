@@ -9,7 +9,6 @@ import type { CreateTableForm } from './useCreateTableForm'
 import Field from '../../ui/Field'
 import Select from '../../ui/Select'
 import Button from '../../ui/Button'
-import StarterDecksOffer from '../../decks/StarterDecksOffer'
 import DeckCarousel from './DeckCarousel'
 import { seatNodePosition } from './seatLayout'
 import { radioNavIndex } from './radioNav'
@@ -189,9 +188,6 @@ function YouEditor({ form, onEditDeck }: { form: CreateTableForm; onEditDeck?: (
           {t('lobby','create_edit_deck')}
         </Button>
       </div>
-      {form.decksLoaded && form.availableDecks.length === 0 && (
-        <StarterDecksOffer onAdded={form.adoptStarterDecks} />
-      )}
       <Field label={t('lobby','create_field_my_skill')}>
         <Select
           data-testid="my-skill"

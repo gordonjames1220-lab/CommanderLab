@@ -9,7 +9,6 @@ import Icon from '../../ui/Icon'
 import { Switch } from '../../ui/Toggle'
 import { useStore } from '../../state/store'
 import { deckRef, type Deck } from '../decks'
-import StarterDecksOffer from '../../decks/StarterDecksOffer'
 import { normalizeSeatType, HUMAN_SEAT, isHumanSeatType, seatTypeLabel, type SeatConfig } from './constants'
 import DeckCarousel from './DeckCarousel'
 import DevTab from './DevTab'
@@ -140,9 +139,6 @@ export default function TourneySeatsStep({ form, onEditDeck }: { form: CreateTab
                   {t('lobby', 'create_edit_deck')}
                 </Button>
               </div>
-              {form.decksLoaded && form.availableDecks.length === 0 && (
-                <StarterDecksOffer onAdded={form.adoptStarterDecks} />
-              )}
             </>
           )}
           <Field label={t('lobby', 'trn_d_bots_deck')}>

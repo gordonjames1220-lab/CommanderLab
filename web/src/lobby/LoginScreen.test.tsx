@@ -128,4 +128,14 @@ describe('LoginScreen flag picker', () => {
     expect(getByTestId('login-flag').textContent).toContain('Japón')
     expect(container.querySelector('.country-flag-icon')?.getAttribute('alt')).toBe('JP')
   })
+
+  it('hides official/XDHS public presets and defaults to private server with optional custom toggle', () => {
+    const { container, getByTestId, queryByText } = render(<LoginScreen />)
+    expect(queryByText(/xmage\.today/i)).toBeNull()
+    expect(queryByText(/XDHS/i)).toBeNull()
+    const details = container.querySelector('details.login-network-box') as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    fireEvent.click(getByTestId('login-custom-toggle'))
+    expect(container.querySelector('.network-field-host input')).toBeTruthy()
+  })
 })

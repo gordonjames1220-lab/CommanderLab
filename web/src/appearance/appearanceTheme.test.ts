@@ -74,9 +74,9 @@ describe('appearance: theme token sets', () => {
   it('APR-1: the dark colour set is the default declared on :root', () => {
     const decls = declarations(defaults.body)
     expect(selectors(defaults.prelude)).toContain(':root')
-    expect(decls.get('--ink-0')).toBe('#060910')
-    expect(decls.get('--fg-1')).toBe('#eef2fb')
-    expect(decls.get('--brand')).toBe('#4c8dff')
+    expect(decls.get('--ink-0')).toBe('#232a31')
+    expect(decls.get('--fg-1')).toBe('#f1f5f9')
+    expect(decls.get('--brand')).toBe('#06b6d4')
   })
 
   it('APR-1: the light block redefines every literal colour token of the dark set', () => {
@@ -107,8 +107,8 @@ describe('appearance: theme token sets', () => {
   it('APR-2: the dark colour set is declared on .board-surface as well as on :root', () => {
     expect(selectors(defaults.prelude)).toContain('.board-surface')
     const boardTokens = declarations(defaults.body)
-    expect(boardTokens.get('--ink-0')).toBe('#060910')
-    expect(boardTokens.get('--line-2')).toBe('rgba(148, 170, 214, 0.18)')
+    expect(boardTokens.get('--ink-0')).toBe('#232a31')
+    expect(boardTokens.get('--line-2')).toBe('#4b5866')
   })
 
   it('APR-2: the light appearance block never selects .board-surface', () => {

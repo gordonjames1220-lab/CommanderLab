@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import Tabs from '../ui/Tabs'
 import IconButton from '../ui/IconButton'
 import CloseButton from '../ui/CloseButton'
 import { clearError, doConnect, useStore, loadConn, clearActiveGame, clearActiveDraft, clearActiveConstruct, isSameAccount, setStoreError } from '../state/store'
@@ -61,13 +60,10 @@ import WhatsNewButton from '../system/WhatsNew'
 const BAKED_PROXY_HOST = (import.meta.env.VITE_DEFAULT_PROXY_HOST as string | undefined) ?? ''
 const BAKED_PROXY_PORT = Number(import.meta.env.VITE_DEFAULT_PROXY_PORT) || 8787
 const BAKED_SERVER_HOST = (import.meta.env.VITE_DEFAULT_SERVER_HOST as string | undefined) ?? 'localhost'
-// XDHS flavor: hosted deployments expose the second proxy on its own tunnel
-// (or the same host with another port); launcher/local builds use localhost.
-const BAKED_XDHS_PROXY_HOST = (import.meta.env.VITE_DEFAULT_XDHS_PROXY_HOST as string | undefined) ?? ''
-const BAKED_XDHS_PROXY_PORT = Number(import.meta.env.VITE_DEFAULT_XDHS_PROXY_PORT) || 8797
-const XDHS_SERVER_HOST = 'mage.xdhs.net'
+const BAKED_SERVER_PORT = import.meta.env.VITE_DEFAULT_SERVER_PORT ?? '17171'
 const isLoopbackHost = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '::1'
 const REMOTE_PROXY = !!BAKED_PROXY_HOST && !isLoopbackHost(BAKED_PROXY_HOST)
+const DEFAULT_PROXY_HOST = REMOTE_PROXY ? BAKED_PROXY_HOST : 'localhost'
 function parsePort(raw: string): number | null {
   const value = raw.trim()
   if (!/^\d+$/.test(value)) return null
@@ -75,8 +71,9 @@ function parsePort(raw: string): number | null {
   return port >= 1 && port <= 65535 ? port : null
 }
 
-const presetOf = (host: string): ServerPreset =>
-  host === 'beta.xmage.today' ? 'official' : host === XDHS_SERVER_HOST ? 'xdhs' : isLoopbackHost(host) ? 'local' : 'custom'
+const isDefaultServer = (host: string) => isLoopbackHost(host) || host === BAKED_SERVER_HOST
+
+const presetOf = (host: string): ServerPreset => (isDefaultServer(host) ? 'local' : 'custom')
 
 const CONTRIBUTORS = ['NovaGlow', 'DarioBarrabinoDev']
 
@@ -97,6 +94,7 @@ export default function LoginScreen() {
   const [showAbout, setShowAbout] = useState(false)
   const { unseen: unseenNews, refresh: refreshNews } = useNewsBadge()
   const [preset, setPreset] = useState<ServerPreset>(() => presetOf(BAKED_SERVER_HOST))
+  const [customOpen, setCustomOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   const avatarRef = useRef<HTMLDivElement>(null)
   const submitRef = useRef<HTMLButtonElement>(null)
@@ -117,33 +115,31 @@ export default function LoginScreen() {
     const saved = loadConn()
     const staleLocalConn = !!saved && REMOTE_PROXY && isLoopbackHost(saved.wsHost)
     if (saved && !staleLocalConn) {
-      setProxyHost(url.proxyHost ?? saved.wsHost)
-      setProxyPort(String(url.proxyPort ?? saved.proxyPort))
-      setServerHost(url.serverHost ?? saved.serverHost)
-      setPort(String(url.serverPort ?? saved.port))
+      const target = url.serverHost ?? saved.serverHost
+      const isLegacyPublic = target === 'beta.xmage.today' || target === 'mage.xdhs.net'
+      if (!isLegacyPublic) {
+        setProxyHost(url.proxyHost ?? saved.wsHost)
+        setProxyPort(String(url.proxyPort ?? saved.proxyPort))
+        setServerHost(target)
+        setPort(String(url.serverPort ?? saved.port))
+        const nextPreset = presetOf(target)
+        setPreset(nextPreset)
+        if (nextPreset === 'custom') setCustomOpen(true)
+      }
       setUsername(url.username ?? saved.username)
       if (saved.flagName) setFlagName(saved.flagName)
       if (saved.avatarId) setAvatarId(saved.avatarId)
-
-      const target = url.serverHost ?? saved.serverHost
-      if (target === 'beta.xmage.today') {
-        setPreset('official')
-      } else if (target === XDHS_SERVER_HOST) {
-        setPreset('xdhs')
-      } else if (target === 'localhost' || target === '127.0.0.1') {
-        setPreset('local')
-      } else {
-        setPreset('custom')
-      }
     } else {
       if (url.proxyHost) setProxyHost(url.proxyHost)
       if (url.proxyPort != null) setProxyPort(String(url.proxyPort))
       if (url.serverHost) setServerHost(url.serverHost)
       if (url.serverPort != null) setPort(String(url.serverPort))
       if (url.username) setUsername(url.username)
-      if (url.serverHost === 'beta.xmage.today') setPreset('official')
-      else if (url.serverHost === XDHS_SERVER_HOST) setPreset('xdhs')
-      else if (url.proxyHost || url.serverHost) setPreset('custom')
+      if (url.proxyHost || url.serverHost) {
+        const nextPreset = url.serverHost ? presetOf(url.serverHost) : 'custom'
+        setPreset(nextPreset)
+        if (nextPreset === 'custom') setCustomOpen(true)
+      }
     }
     const applySetupConn = (e: Event) => {
       const conn = (e as CustomEvent<ConnectionInfo>).detail
@@ -158,15 +154,9 @@ export default function LoginScreen() {
       setPassword(conn.password)
       if (conn.flagName) setFlagName(conn.flagName)
       if (conn.avatarId) setAvatarId(conn.avatarId)
-      if (conn.serverHost === 'beta.xmage.today') {
-        setPreset('official')
-      } else if (conn.serverHost === XDHS_SERVER_HOST) {
-        setPreset('xdhs')
-      } else if (conn.serverHost === 'localhost' || conn.serverHost === '127.0.0.1') {
-        setPreset('local')
-      } else {
-        setPreset('custom')
-      }
+      const nextPreset = presetOf(conn.serverHost)
+      setPreset(nextPreset)
+      setCustomOpen(nextPreset === 'custom')
     }
     window.addEventListener(SETUP_CONN_EVENT, applySetupConn)
     return () => window.removeEventListener(SETUP_CONN_EVENT, applySetupConn)
@@ -175,20 +165,13 @@ export default function LoginScreen() {
   const handleSelectPreset = (nextPreset: ServerPreset) => {
     setPreset(nextPreset)
     if (nextPreset === 'local') {
-      setProxyHost('localhost')
-      setProxyPort('8787')
-      setServerHost('localhost')
-      setPort('17171')
-    } else if (nextPreset === 'official') {
-      setProxyHost(REMOTE_PROXY ? BAKED_PROXY_HOST : 'localhost')
-      setProxyPort(String(REMOTE_PROXY ? BAKED_PROXY_PORT : 8787))
-      setServerHost('beta.xmage.today')
-      setPort('17171')
-    } else if (nextPreset === 'xdhs') {
-      setProxyHost(REMOTE_PROXY ? BAKED_XDHS_PROXY_HOST || BAKED_PROXY_HOST : 'localhost')
-      setProxyPort(String(REMOTE_PROXY ? BAKED_XDHS_PROXY_PORT : 8797))
-      setServerHost(XDHS_SERVER_HOST)
-      setPort('17171')
+      setProxyHost(DEFAULT_PROXY_HOST)
+      setProxyPort(String(BAKED_PROXY_PORT))
+      setServerHost(BAKED_SERVER_HOST)
+      setPort(BAKED_SERVER_PORT)
+      setCustomOpen(false)
+    } else if (nextPreset === 'custom') {
+      setCustomOpen(true)
     }
   }
 
@@ -277,29 +260,11 @@ export default function LoginScreen() {
               <span className="hero-card hero-card-2" />
               <span className="hero-card hero-card-3" />
             </div>
-            <img src="/logo.jpeg" alt="XMage Nexus" className="login-logo-img" />
+            <img src="/favicon.svg" alt="CommanderLab" className="login-logo-img" />
             <p className="login-tagline" key={taglineIdx} data-testid="login-tagline">
               {t('login', TAGLINE_KEYS[taglineIdx])}
             </p>
             <p className="subtitle">{t('login.subtitle')}</p>
-          </div>
-  
-  
-          {/* Server Preset Selector */}
-          <div className="login-presets-container">
-            <span className="login-presets-title">{t('login.server_target')}</span>
-            <Tabs
-              variant="segmented"
-              className="login-presets-row"
-              value={preset}
-              onChange={handleSelectPreset}
-              items={[
-                { id: 'local', icon: 'home', label: t('login.server_local'), title: t('login.server_local') },
-                { id: 'official', icon: 'globe', label: t('login.server_official'), title: t('login.server_official') },
-                { id: 'xdhs', icon: 'users', label: t('login.server_xdhs'), title: t('login.server_xdhs') },
-                { id: 'custom', icon: 'settings', label: t('login.server_custom'), title: t('login.server_custom') },
-              ]}
-            />
           </div>
   
           {/* User Identity Section */}
@@ -352,13 +317,26 @@ export default function LoginScreen() {
             </div>
           </div>
   
-          {/* Network Connection Configuration Box */}
-          <details className="login-network-box">
-            <summary className="login-network-header">
-              <span className="network-box-title" title={t('login.network_config')}>{t('login.network_config')}</span>
+          {/* Optional Custom Network Connection Box */}
+          <details
+            className="login-network-box"
+            open={customOpen}
+            onToggle={(e) => setCustomOpen((e.currentTarget as HTMLDetailsElement).open)}
+          >
+            <summary className="login-network-header" data-testid="login-custom-toggle">
+              <span className="network-box-title" title={t('login.network_config')}>
+                {preset === 'custom' ? t('login.server_custom') : t('login.server_local')} · {t('login.network_config')}
+              </span>
               <span className="network-box-hint">{serverHost}:{port}</span>
             </summary>
             <div className="login-network-fields">
+              {preset === 'custom' && (
+                <div className="network-reset-row">
+                  <Button variant="ghost" size="sm" onClick={() => handleSelectPreset('local')} data-testid="login-reset-default-server">
+                    {t('login.server_local')}
+                  </Button>
+                </div>
+              )}
               <div className="network-field-row">
                 <Field className="network-field-proxy" label={t('login.proxy')}>
                   <input

@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as cmds from '../../net/commands'
 import type { GameTypeInfo } from '../../net/commands'
 import { useStore } from '../../state/store'
-import { deckRef, type Deck } from '../decks'
-import { deckFitForTable, isGoodFit, tableFormatProfile } from '../joinDeckFit'
+import { deckRef } from '../decks'
 import { useTranslation } from '../../i18n'
 import {
   clampSwissRounds,
@@ -11,13 +10,8 @@ import {
   recommendedSwissRounds,
   type TournamentChoice,
 } from '../tournament/tournamentType'
-import {
-  isLimitedDeckType,
-  validateDeckGameCompatibility,
-  isGameAndDeckCompatible,
-  getDefaultDeckTypeForGame,
-  getDefaultGameTypeForDeck,
-} from '../../decks/formatRules'
+import { isGameAndDeckCompatible, isLimitedDeckType, getDefaultDeckTypeForGame, getDefaultGameTypeForDeck, validateDeckGameCompatibility } from '../../decks/formatRules'
+import { filterExposedDeckTypes, filterExposedGameTypes, isExposedDeckType, isExposedGameType } from './formatFamily'
 import {
   STORAGE_KEY,
   DEFAULT_GAME_TYPES,
@@ -111,11 +105,11 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
   const [tournamentCategory, setTournamentCategoryState] = useState<TournamentCategory>(() => (saved.tournamentCategory === 'limited' || saved.tournamentCategory === 'constructed') ? saved.tournamentCategory as TournamentCategory : 'limited')
 
   const [name, setName] = useState<string>(() => saved.name || (isTourneyKind ? 'Tournament' : 'Game'))
-  const [gameType, setGameTypeState] = useState<string>(() => saved.gameType || 'Two Player Duel')
+  const [gameType, setGameTypeState] = useState<string>(() => (saved.gameType && isExposedGameType(saved.gameType) ? saved.gameType : 'Two Player Duel'))
   const [deckType, setDeckTypeState] = useState<string>(() => {
-    if (!isTourneyKind) return saved.deckType || 'Limited'
+    if (!isTourneyKind) return saved.deckType && isExposedDeckType(saved.deckType) ? saved.deckType : 'Constructed - Modern'
     if (tournamentCategory === 'limited') return 'Limited'
-    return saved.deckType && !isLimitedDeckType(saved.deckType) ? saved.deckType : 'Constructed - Modern'
+    return saved.deckType && isExposedDeckType(saved.deckType) && !isLimitedDeckType(saved.deckType) ? saved.deckType : 'Constructed - Modern'
   })
 
   const setGameType = (newGt: string) => {
@@ -304,15 +298,7 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
 
   // Seats & Decks tab
   const [humanSeat, setHumanSeat] = useState(true)
-  const { availableDecks, decksLoaded, myDeck, simDeck, findDeck, selectMyDeck, selectGlobalSimDeck, adoptStarterDecks: adoptDecks } = useDeckChoices(storeDeck, setSeatConfigs)
-  const adoptStarterDecks = (decks: Deck[]) => {
-    if (decks.length === 0) return
-    const profile = tableFormatProfile(deckType, gameType)
-    const fits = decks.map((deck) => ({ deck, fit: deckFitForTable(deck, profile) })).filter(({ fit }) => isGoodFit(fit))
-    const fitting = [...fits.filter(({ fit }) => fit.level === 'match'), ...fits.filter(({ fit }) => fit.level !== 'match')].map(({ deck }) => deck)
-    const mine = fitting[0] ?? decks[0]
-    adoptDecks(decks, mine, fitting[1] ?? mine)
-  }
+  const { availableDecks, decksLoaded, myDeck, simDeck, findDeck, selectMyDeck, selectGlobalSimDeck } = useDeckChoices(storeDeck, setSeatConfigs)
   const [playerTypesSel, setPlayerTypesSel] = useState<string[]>([])
 
   // Dev / Test tab
@@ -337,12 +323,14 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
         const ttl = catalogue.limits
         if (!active) return
         if (g && g.length > 0) {
-          setGameTypes(g)
-          if (!g.some((x) => x.name === gameType)) setGameType(g[0].name)
+          const exposedGames = filterExposedGameTypes(g)
+          setGameTypes(exposedGames)
+          if (!exposedGames.some((x) => x.name === gameType)) setGameType(exposedGames[0].name)
         }
         if (d && d.length > 0) {
-          setDeckTypes(d)
-          if (!d.some((x) => x === deckType)) setDeckType(d[0])
+          const exposedDecks = filterExposedDeckTypes(d)
+          setDeckTypes(exposedDecks)
+          if (!isLimitedDeckType(deckType) && !exposedDecks.some((x) => x === deckType)) setDeckType(exposedDecks[0])
         }
         if (p && p.length > 0) {
           setPlayerTypes(aiSeatTypes(p))
@@ -366,8 +354,8 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
   }, [])
 
   const effectiveGameTypes = useMemo(() => {
-    const list = [...gameTypes]
-    if (gameType && !list.some((g) => g.name === gameType)) {
+    const list = filterExposedGameTypes(gameTypes)
+    if (gameType && isExposedGameType(gameType) && !list.some((g) => g.name === gameType)) {
       list.unshift({ name: gameType, minPlayers: 2, maxPlayers: 2 })
     }
     return list
@@ -380,9 +368,10 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
   }, [])
 
   const effectiveDeckTypes = useMemo(() => {
-    const compatible = deckTypes.filter((d) => isGameAndDeckCompatible(d, gameType))
-    const list = compatible.length > 0 ? compatible : deckTypes
-    if (deckType && !list.includes(deckType) && isGameAndDeckCompatible(deckType, gameType)) {
+    const exposed = filterExposedDeckTypes(deckTypes)
+    const compatible = exposed.filter((d) => isGameAndDeckCompatible(d, gameType))
+    const list = compatible.length > 0 ? compatible : exposed
+    if (deckType && isExposedDeckType(deckType) && !list.includes(deckType) && isGameAndDeckCompatible(deckType, gameType)) {
       list.unshift(deckType)
     }
     return list
@@ -706,7 +695,6 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
     setHumanSeat,
     availableDecks,
     decksLoaded,
-    adoptStarterDecks,
     myDeck,
     selectMyDeck,
     simDeck,

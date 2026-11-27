@@ -1,20 +1,20 @@
 {
-  "name": "XMage Nexus",
-  "short_name": "XMage Nexus",
+  "name": "CommanderLab",
+  "short_name": "CommanderLab",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#060910",
-  "theme_color": "#060910",
+  "background_color": "#2B333B",
+  "theme_color": "#2B333B",
   "icons": [
-    {
-      "src": "/apple-touch-icon.png",
-      "sizes": "180x180",
-      "type": "image/png"
-    },
     {
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
     }
   ]
 }

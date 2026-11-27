@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LobbyScreen from './LobbyScreen'
 import { initialState, setState } from '../state/state'
+import { DEFAULT_DECK } from './decks'
 
 function show(extra: Record<string, unknown> = {}) {
   setState({
@@ -25,7 +26,11 @@ function memoryStorage(): Storage {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('localStorage', memoryStorage())
+  const storage = memoryStorage()
+  storage.setItem('mage_decks_v2', JSON.stringify([
+    { ...DEFAULT_DECK, id: 'test-bolt', format: 'Modern', colors: ['R'], createdAt: 1, updatedAt: 1, source: 'custom' },
+  ]))
+  vi.stubGlobal('localStorage', storage)
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404, json: async () => ({}), text: async () => '' })))
 })
 

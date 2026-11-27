@@ -164,13 +164,9 @@ export const MUTATE_DECK: Deck = {
 
 export const DECKS = [DEFAULT_DECK, ADVANCED_DECK, STABLE_DECK, AI_OPPONENT_DECK, COMBAT_OPPONENT_DECK, COMBAT_HUMAN_DECK, COMBAT_BLOCK_SIM_DECK, LANDS_DECK, MUTATE_DECK, ...COMMANDER_DECKS]
 
-/**
- * Mazos fijos de desarrollo/pruebas: visibles solo en builds dev. En prod
- * la v1 no trae ningún mazo fijo: el usuario aporta los suyos (crear/importar).
- * (El e2e fake/real corre sobre `vite dev`, así que la suite no se ve afectada.)
- */
+/** Built-in starter/precon decks are disabled: players supply their own decks. */
 export function bundledDecks(): Deck[] {
-  return import.meta.env.DEV ? DECKS : []
+  return []
 }
 
 export const CUSTOM_DECKS_STORAGE_KEY = 'mage_custom_decks'
@@ -216,12 +212,8 @@ export function getAllAvailableDecks(): Deck[] {
       }
     }
   } catch {}
-  // Los mazos v2 pisan a los legacy con el mismo nombre (migración), pero un
-  // mazo del usuario NO debe ocultar a un precon con el mismo nombre: cada uno
-  // conserva su id y ambos se pueden elegir.
   const v2Names = new Set(v2.map((d) => d.name))
   const decks: Deck[] = []
-  for (const d of bundledDecks()) decks.push({ ...d, id: d.id ?? `precon:${d.name}` })
   const seenLegacy = new Set<string>()
   for (const d of legacy) {
     if (v2Names.has(d.name) || seenLegacy.has(d.name)) continue

@@ -5,6 +5,8 @@ import { STORAGE_KEY } from './CreateTable/constants'
 import * as cmds from '../net/commands'
 import { closeGallery, formatValue, galleryNames, openGallery, pickFormat } from './CreateTable/formatGalleryTestUtils'
 import { setState } from '../state/state'
+import { DEFAULT_DECK, STABLE_DECK, saveCustomDecks } from './decks'
+import { CUSTOM_DECKS_STORAGE_KEY } from './decks'
 
 vi.mock('../net/commands', () => ({
   getGameTypes: vi.fn().mockResolvedValue([
@@ -67,11 +69,13 @@ describe('CreateTableDialog', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    saveCustomDecks([DEFAULT_DECK, STABLE_DECK])
   })
 
   afterEach(() => {
     cleanup()
     localStorage?.removeItem(STORAGE_KEY)
+    localStorage?.removeItem(CUSTOM_DECKS_STORAGE_KEY)
     setState({ conn: null } as never)
   })
 
@@ -228,7 +232,7 @@ describe('CreateTableDialog', () => {
         expect.objectContaining({
           name: 'Epic Modern Duel',
           gameType: 'Two Player Duel',
-          deckType: 'Limited',
+          deckType: 'Constructed - Modern',
           freeMulligans: 0,
           winsNeeded: 2,
           skillLevel: 'CASUAL',
@@ -493,9 +497,9 @@ describe('CreateTableDialog', () => {
   it('T10: links gameType and deckType to prevent incompatible combinations', async () => {
     render(<CreateTableDialog onClose={onClose} />)
 
-    // Initial state: Two Player Duel -> Limited (official client default)
+    // Initial state: Two Player Duel -> Constructed - Modern
     expect(formatValue('format-game-type')).toBe('Two Player Duel')
-    expect(formatValue('format-deck-type')).toBe('Limited')
+    expect(formatValue('format-deck-type')).toBe('Constructed - Modern')
     // Format options should NOT include Commander
     await openGallery('format-deck-type')
     const initialOptions = galleryNames()
@@ -662,16 +666,18 @@ describe('CreateTableDialog', () => {
     expect(within(seatTypes).queryByRole('radio', { name: /IA/ })).toBeNull()
   })
 
-  it('LM1: match Limited muestra resumen honesto y no ofrece draft', async () => {
-    const { container } = await renderDialog()
-    const reviewText = () => container.querySelector('.create-review')?.textContent ?? ''
+  it('filters out Limited and unexposed formats in match creation while exposing Modern, Standard, and Commander', async () => {
+    await renderDialog()
 
-    await pickFormat('format-deck-type', 'Limited')
-    expect(await screen.findByText(/no genera sobres/)).toBeDefined()
+    await openGallery('format-deck-type')
+    const duelFormats = galleryNames()
+    expect(duelFormats).toContain('Constructed - Modern')
+    expect(duelFormats).toContain('Constructed - Standard')
+    expect(duelFormats).not.toContain('Limited')
+    closeGallery()
+
     expect(screen.queryByPlaceholderText(/Ej\. M21, MH3, BLB/)).toBeNull()
     expect(screen.queryByText(/Crear como torneo Draft/i)).toBeNull()
-    goToStep('Revisar')
-    expect(reviewText()).toMatch(/mazos de 40\+/)
   })
 
   it('T14: el wizard abre con el set repetido por sobre y lo sincroniza al cambiar de sobres', async () => {
@@ -786,11 +792,13 @@ describe('CreateTableDialog: tournament summary and rules', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    saveCustomDecks([DEFAULT_DECK, STABLE_DECK])
   })
 
   afterEach(() => {
     cleanup()
     localStorage?.removeItem(STORAGE_KEY)
+    localStorage?.removeItem(CUSTOM_DECKS_STORAGE_KEY)
     setState({ conn: null } as never)
   })
 

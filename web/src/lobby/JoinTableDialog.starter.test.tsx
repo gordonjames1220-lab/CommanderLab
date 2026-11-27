@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import JoinTableDialog from './JoinTableDialog'
 import { setState } from '../state/state'
@@ -39,27 +39,16 @@ describe('JoinTableDialog for a player with no decks', () => {
     setState({ conn: null, myDeck: null } as never)
   })
 
-  it('adds the starter decks and selects one that fits the table', async () => {
+  it('does not offer built-in starter decks when player has none and opens inline importer', async () => {
     render(<JoinTableDialog table={TABLE} onClose={() => {}} onJoin={vi.fn()} />)
-    fireEvent.click(await screen.findByTestId('starter-decks-add'))
-    await waitFor(() => expect(screen.queryByTestId('starter-decks-offer')).toBeNull())
-    expect(stored.decks).toHaveLength(3)
-    const checked = screen.getAllByRole('radio').filter((r) => r.getAttribute('aria-checked') === 'true')
-    expect(checked).toHaveLength(1)
-    expect(checked[0].textContent).toMatch(/Mono Red Burn|Mono White Humans/)
+    await waitFor(() => expect(screen.getByTestId('import-submit-btn')).toBeTruthy())
+    expect(screen.queryByTestId('starter-decks-offer')).toBeNull()
+    expect(screen.queryByTestId('starter-decks-add')).toBeNull()
   })
 
-  it('picks the Commander starter at a Commander table', async () => {
+  it('does not offer built-in starter decks at a Commander or Pauper table', async () => {
     render(<JoinTableDialog table={{ ...TABLE, deckType: 'Variant Magic - Commander', gameType: 'Commander Two Player Duel' }} onClose={() => {}} onJoin={vi.fn()} />)
-    fireEvent.click(await screen.findByTestId('starter-decks-add'))
-    await waitFor(() => expect(screen.queryByTestId('starter-decks-offer')).toBeNull())
-    const checked = screen.getAllByRole('radio').filter((r) => r.getAttribute('aria-checked') === 'true')
-    expect(checked[0].textContent).toMatch(/Krenko/)
-  })
-
-  it('does not offer them for a table they cannot join', async () => {
-    render(<JoinTableDialog table={{ ...TABLE, deckType: 'Constructed - Pauper' }} onClose={() => {}} onJoin={vi.fn()} />)
-    await new Promise((r) => setTimeout(r, 50))
+    await waitFor(() => expect(screen.getByTestId('import-submit-btn')).toBeTruthy())
     expect(screen.queryByTestId('starter-decks-offer')).toBeNull()
   })
 })

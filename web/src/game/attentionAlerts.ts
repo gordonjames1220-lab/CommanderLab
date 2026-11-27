@@ -124,7 +124,7 @@ export function raiseAttention(opts: { label: string; title: string; body: strin
   if (!opts.notify || !notificationsSupported() || Notification.permission !== 'granted') return
   try {
     lastNotification?.close()
-    const n = new Notification(opts.title, { body: opts.body, tag: opts.tag, icon: '/logo.jpeg' })
+    const n = new Notification(opts.title, { body: opts.body, tag: opts.tag, icon: '/favicon.svg' })
     n.onclick = () => {
       window.focus()
       n.close()
