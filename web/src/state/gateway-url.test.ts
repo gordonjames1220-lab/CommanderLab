@@ -19,8 +19,11 @@ describe('proxyUrl', () => {
     expect(proxyUrl('example.com', 8787)).toBe('ws://example.com:8787')
   })
 
-  it('keeps a full URL as it is', () => {
+  it('keeps a full URL as it is and upgrades http/https schemes to ws/wss', () => {
     expect(proxyUrl('ws://example.com', 8787)).toBe('ws://example.com')
     expect(proxyUrl('wss://nexus.example.com', 443)).toBe('wss://nexus.example.com')
+    expect(proxyUrl('http://100.88.183.66:8787', 8787)).toBe('ws://100.88.183.66:8787')
+    expect(proxyUrl('http://100.88.183.66:8787/', 8787)).toBe('ws://100.88.183.66:8787')
+    expect(proxyUrl('https://ws.tunnel.example.com/ws', 443)).toBe('wss://ws.tunnel.example.com/ws')
   })
 })

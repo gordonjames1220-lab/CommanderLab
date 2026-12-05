@@ -1,0 +1,8 @@
+{
+  "webUrl": "http://100.88.183.66:5173",
+  "proxyUrl": "http://100.88.183.66:8787",
+  "serverHost": "100.88.183.66",
+  "serverPort": 17171,
+  "tunnelUrl": null,
+  "localServer": false
+}

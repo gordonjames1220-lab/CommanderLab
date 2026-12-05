@@ -45,9 +45,13 @@ describe('parseAutoConnect', () => {
     expect(parsed.username).toBe('planeswalker')
   })
 
-  it('ignora puertos fuera de rango', () => {
-    const parsed = parseAutoConnect('?proxy=host:99999')
+  it('ignores out-of-range ports and parses defaultProxy/defaultServer', () => {
+    const parsed = parseAutoConnect('?proxy=host:99999&defaultProxy=http://100.88.183.66:8787&defaultServer=100.88.183.66:17171')
     expect(parsed.proxyHost).toBe('host')
     expect(parsed.proxyPort).toBeUndefined()
+    expect(parsed.defaultProxyHost).toBe('http://100.88.183.66:8787')
+    expect(parsed.defaultProxyPort).toBe(8787)
+    expect(parsed.defaultServerHost).toBe('100.88.183.66')
+    expect(parsed.defaultServerPort).toBe(17171)
   })
 })

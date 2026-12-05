@@ -242,13 +242,25 @@ export function getGateway(): Gateway | null {
 }
 
 export function proxyUrl(wsHost: string, proxyPort: number): string {
-  if (wsHost.includes('://')) return wsHost
-  const bracketed = /^\[([^\]]+)\](?::(\d+))?$/.exec(wsHost)
+  const trimmed = wsHost.trim()
+  if (trimmed.includes('://')) {
+    const normalized = trimmed
+      .replace(/^http:\/\//i, 'ws://')
+      .replace(/^https:\/\//i, 'wss://')
+    try {
+      const parsed = new URL(normalized)
+      if (parsed.pathname === '/' && !normalized.endsWith('//')) {
+        return normalized.replace(/\/+$/, '')
+      }
+    } catch {}
+    return normalized
+  }
+  const bracketed = /^\[([^\]]+)\](?::(\d+))?$/.exec(trimmed)
   if (bracketed) return `ws://[${bracketed[1]}]:${bracketed[2] ?? proxyPort}`
-  if ((wsHost.match(/:/g) ?? []).length > 1) return `ws://[${wsHost}]:${proxyPort}`
-  const hostPort = /^([^:]+):(\d+)$/.exec(wsHost)
+  if ((trimmed.match(/:/g) ?? []).length > 1) return `ws://[${trimmed}]:${proxyPort}`
+  const hostPort = /^([^:]+):(\d+)$/.exec(trimmed)
   if (hostPort) return `ws://${hostPort[1]}:${hostPort[2]}`
-  return `ws://${wsHost}:${proxyPort}`
+  return `ws://${trimmed}:${proxyPort}`
 }
 
 export function doConnect(

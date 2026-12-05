@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "XMage Nexus",
+  "productName": "CommanderLab",
   "version": "0.9.1",
-  "identifier": "today.xmage.nexus",
+  "identifier": "app.commanderlab.desktop",
   "build": {
     "devUrl": "http://localhost:5173",
     "frontendDist": "../../web/dist"
@@ -12,7 +12,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "XMage Nexus",
+        "title": "CommanderLab",
         "width": 1280,
         "height": 800,
         "minWidth": 900,
@@ -21,7 +21,7 @@
       },
       {
         "label": "splash",
-        "title": "XMage Nexus",
+        "title": "CommanderLab",
         "url": "splash.html",
         "width": 420,
         "height": 480,
@@ -32,14 +32,14 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self' ipc: http://ipc.localhost; img-src 'self' asset: https://*.scryfall.io data: blob:; connect-src 'self' ipc: http://ipc.localhost ws: wss: https://api.scryfall.com https://api.github.com https://json.edhrec.com https://web.xmage-nexus.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self' ipc: http://ipc.localhost http://100.88.183.66:5173 https:; img-src 'self' asset: https://*.scryfall.io data: blob:; connect-src 'self' ipc: http://ipc.localhost ws: wss: http://100.88.183.66:8787 http://100.88.183.66:5173 https://api.scryfall.com https://api.github.com https://json.edhrec.com https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self' 'unsafe-inline'"
     }
   },
   "plugins": {
     "updater": {
-      "active": true,
+      "active": false,
       "endpoints": [
-        "https://github.com/Adamychen/xmage-nexus/releases/latest/download/latest.json"
+        "https://github.com/gordonjames1220-lab/CommanderLab/releases/latest/download/latest.json"
       ],
       "dialog": false,
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENCNkQ0OUYwRjA1NDc4QgpSV1NMUndVUG45UzJESFUwZUVFUzRrUytsZGRMdlY1VzR3aDhUV0FjRnU1UWh2UlZIK1Flcms2Zwo="
@@ -60,7 +60,7 @@
       "icons/icon.ico"
     ],
     "category": "CardGame",
-    "shortDescription": "Modern XMage client with bundled server",
-    "longDescription": "XMage Nexus: modern web client plus one-click local XMage server and proxy. Play offline or on beta.xmage.today."
+    "shortDescription": "Minimalist Commander desktop client",
+    "longDescription": "CommanderLab: standalone desktop client for 2-to-4-player Commander over Tailscale or configurable tunnel URLs, with bundled UI fallback."
   }
 }

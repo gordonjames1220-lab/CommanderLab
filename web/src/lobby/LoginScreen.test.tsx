@@ -138,4 +138,22 @@ describe('LoginScreen flag picker', () => {
     fireEvent.click(getByTestId('login-custom-toggle'))
     expect(container.querySelector('.network-field-host input')).toBeTruthy()
   })
+
+  it('uses Tailscale desktop endpoint config and overrides stale localhost connections', () => {
+    saveConn({ wsHost: 'localhost', proxyPort: 8787, serverHost: 'localhost', port: 17171, username: 'alice', password: '' })
+    window.__COMMANDERLAB_DESKTOP__ = {
+      webUrl: 'http://100.88.183.66:5173',
+      proxyUrl: 'http://100.88.183.66:8787',
+      serverHost: '100.88.183.66',
+      serverPort: 17171,
+    }
+    try {
+      const { container } = render(<LoginScreen />)
+      fireEvent.submit(container.querySelector('form')!)
+      expect(doConnect).toHaveBeenCalledWith('100.88.183.66', 8787, '100.88.183.66', 17171, expect.any(String), expect.any(String), expect.anything(), expect.anything())
+    } finally {
+      delete window.__COMMANDERLAB_DESKTOP__
+      saveConn(null)
+    }
+  })
 })

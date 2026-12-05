@@ -10,6 +10,7 @@ import AvatarPickerModal from '../lobby/AvatarPickerModal'
 import CountryFlag from '../lobby/CountryFlag'
 import { guessDefaultFlag } from '../lobby/defaultFlag'
 import { sortedFlags, countryName, type ServerPreset } from '../lobby/flags'
+import { isLoopbackHost, resolveDefaultEndpoints } from '../lobby/defaultEndpoints'
 import { loadConn, saveConn, type ConnectionInfo } from '../state/persistence'
 import { markSetupDone, SETUP_CONN_EVENT } from './setupFlag'
 import './SetupWizard.css'
@@ -36,22 +37,22 @@ function parsePort(raw: string): number | null {
 
 function initialServerDraft(): ServerDraft {
   const saved = loadConn()
-  const defaultProxyHost = import.meta.env.VITE_DEFAULT_PROXY_HOST ?? 'localhost'
-  const defaultProxyPort = String(Number(import.meta.env.VITE_DEFAULT_PROXY_PORT) || 8787)
-  const defaultServerHost = import.meta.env.VITE_DEFAULT_SERVER_HOST ?? 'localhost'
-  const defaultPort = import.meta.env.VITE_DEFAULT_SERVER_PORT ?? '17171'
+  const defaults = resolveDefaultEndpoints()
   const base: ServerDraft = {
     preset: 'local',
-    proxyHost: defaultProxyHost,
-    proxyPort: defaultProxyPort,
-    serverHost: defaultServerHost,
-    port: defaultPort,
+    proxyHost: defaults.proxyHost,
+    proxyPort: defaults.proxyPort,
+    serverHost: defaults.serverHost,
+    port: defaults.serverPort,
   }
   if (!saved) return base
   if (saved.serverHost === 'beta.xmage.today' || saved.serverHost === 'mage.xdhs.net') {
     return base
   }
-  const isDefault = saved.serverHost === 'localhost' || saved.serverHost === '127.0.0.1' || saved.serverHost === defaultServerHost
+  if (defaults.remoteProxy && isLoopbackHost(saved.wsHost)) {
+    return base
+  }
+  const isDefault = saved.serverHost === 'localhost' || saved.serverHost === '127.0.0.1' || saved.serverHost === defaults.serverHost
   return {
     preset: isDefault ? 'local' : 'custom',
     proxyHost: saved.wsHost,
@@ -63,13 +64,14 @@ function initialServerDraft(): ServerDraft {
 
 function applyPreset(p: ServerPreset, prev: ServerDraft): ServerDraft {
   if (p === 'local') {
+    const defaults = resolveDefaultEndpoints()
     return {
       ...prev,
       preset: p,
-      proxyHost: import.meta.env.VITE_DEFAULT_PROXY_HOST ?? 'localhost',
-      proxyPort: String(Number(import.meta.env.VITE_DEFAULT_PROXY_PORT) || 8787),
-      serverHost: import.meta.env.VITE_DEFAULT_SERVER_HOST ?? 'localhost',
-      port: import.meta.env.VITE_DEFAULT_SERVER_PORT ?? '17171',
+      proxyHost: defaults.proxyHost,
+      proxyPort: defaults.proxyPort,
+      serverHost: defaults.serverHost,
+      port: defaults.serverPort,
     }
   }
   return { ...prev, preset: p }

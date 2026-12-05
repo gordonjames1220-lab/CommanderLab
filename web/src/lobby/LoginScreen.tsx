@@ -15,6 +15,7 @@ import { clickableProps } from '../ui/clickable'
 import { useTranslation } from '../i18n'
 import { SETUP_CONN_EVENT, openSetupWizard } from '../setup/setupFlag'
 import { parseAutoConnect } from './autoConnect'
+import { DESKTOP_CONFIG_EVENT, isLoopbackHost, resolveDefaultEndpoints } from './defaultEndpoints'
 import { PUBLIC_RANKING_HASH } from './publicRankingRoute'
 import type { ConnectionInfo } from '../state/persistence'
 import ManaPips from './ManaPips'
@@ -54,16 +55,6 @@ import Field from '../ui/Field'
 import Select from '../ui/Select'
 import WhatsNewButton from '../system/WhatsNew'
 
-// Deployment defaults baked at build time. When a public/hosted build bakes a
-// remote proxy host, a stale "local" connection saved in localStorage must not
-// override it (otherwise the browser tries ws://localhost:8787 and fails).
-const BAKED_PROXY_HOST = (import.meta.env.VITE_DEFAULT_PROXY_HOST as string | undefined) ?? ''
-const BAKED_PROXY_PORT = Number(import.meta.env.VITE_DEFAULT_PROXY_PORT) || 8787
-const BAKED_SERVER_HOST = (import.meta.env.VITE_DEFAULT_SERVER_HOST as string | undefined) ?? 'localhost'
-const BAKED_SERVER_PORT = import.meta.env.VITE_DEFAULT_SERVER_PORT ?? '17171'
-const isLoopbackHost = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '::1'
-const REMOTE_PROXY = !!BAKED_PROXY_HOST && !isLoopbackHost(BAKED_PROXY_HOST)
-const DEFAULT_PROXY_HOST = REMOTE_PROXY ? BAKED_PROXY_HOST : 'localhost'
 function parsePort(raw: string): number | null {
   const value = raw.trim()
   if (!/^\d+$/.test(value)) return null
@@ -71,9 +62,11 @@ function parsePort(raw: string): number | null {
   return port >= 1 && port <= 65535 ? port : null
 }
 
-const isDefaultServer = (host: string) => isLoopbackHost(host) || host === BAKED_SERVER_HOST
+const isDefaultServer = (host: string, defaultServerHost: string) =>
+  isLoopbackHost(host) || host === defaultServerHost
 
-const presetOf = (host: string): ServerPreset => (isDefaultServer(host) ? 'local' : 'custom')
+const presetOf = (host: string, defaultServerHost: string): ServerPreset =>
+  isDefaultServer(host, defaultServerHost) ? 'local' : 'custom'
 
 const CONTRIBUTORS = ['NovaGlow', 'DarioBarrabinoDev']
 
@@ -81,10 +74,11 @@ export default function LoginScreen() {
   const { t, tError, lang } = useTranslation()
   const phase = useStore((s) => s.phase)
   const error = useStore((s) => s.error)
-  const [proxyHost, setProxyHost] = useState(import.meta.env.VITE_DEFAULT_PROXY_HOST ?? 'localhost')
-  const [proxyPort, setProxyPort] = useState(String(Number(import.meta.env.VITE_DEFAULT_PROXY_PORT) || 8787))
-  const [serverHost, setServerHost] = useState(BAKED_SERVER_HOST)
-  const [port, setPort] = useState(import.meta.env.VITE_DEFAULT_SERVER_PORT ?? '17171')
+  const initialDefaults = resolveDefaultEndpoints()
+  const [proxyHost, setProxyHost] = useState(initialDefaults.proxyHost)
+  const [proxyPort, setProxyPort] = useState(initialDefaults.proxyPort)
+  const [serverHost, setServerHost] = useState(initialDefaults.serverHost)
+  const [port, setPort] = useState(initialDefaults.serverPort)
   const [username, setUsername] = useState(import.meta.env.DEV ? 'player1' : '')
   const [password, setPassword] = useState(import.meta.env.DEV ? 'password' : '')
   const [flagName, setFlagName] = useState(() => loadConn()?.flagName ?? guessDefaultFlag())
@@ -93,7 +87,9 @@ export default function LoginScreen() {
   const [showSettings, setShowSettings] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
   const { unseen: unseenNews, refresh: refreshNews } = useNewsBadge()
-  const [preset, setPreset] = useState<ServerPreset>(() => presetOf(BAKED_SERVER_HOST))
+  const [preset, setPreset] = useState<ServerPreset>(() =>
+    presetOf(initialDefaults.serverHost, initialDefaults.serverHost),
+  )
   const [customOpen, setCustomOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   const avatarRef = useRef<HTMLDivElement>(null)
@@ -111,37 +107,42 @@ export default function LoginScreen() {
   }, [reducedMotion])
 
   useEffect(() => {
-    const url = parseAutoConnect(window.location.search)
-    const saved = loadConn()
-    const staleLocalConn = !!saved && REMOTE_PROXY && isLoopbackHost(saved.wsHost)
-    if (saved && !staleLocalConn) {
-      const target = url.serverHost ?? saved.serverHost
-      const isLegacyPublic = target === 'beta.xmage.today' || target === 'mage.xdhs.net'
-      if (!isLegacyPublic) {
-        setProxyHost(url.proxyHost ?? saved.wsHost)
-        setProxyPort(String(url.proxyPort ?? saved.proxyPort))
-        setServerHost(target)
-        setPort(String(url.serverPort ?? saved.port))
-        const nextPreset = presetOf(target)
-        setPreset(nextPreset)
-        if (nextPreset === 'custom') setCustomOpen(true)
-      }
-      setUsername(url.username ?? saved.username)
-      if (saved.flagName) setFlagName(saved.flagName)
-      if (saved.avatarId) setAvatarId(saved.avatarId)
-    } else {
-      if (url.proxyHost) setProxyHost(url.proxyHost)
-      if (url.proxyPort != null) setProxyPort(String(url.proxyPort))
-      if (url.serverHost) setServerHost(url.serverHost)
-      if (url.serverPort != null) setPort(String(url.serverPort))
-      if (url.username) setUsername(url.username)
-      if (url.proxyHost || url.serverHost) {
-        const nextPreset = url.serverHost ? presetOf(url.serverHost) : 'custom'
-        setPreset(nextPreset)
-        if (nextPreset === 'custom') setCustomOpen(true)
+    const syncDefaults = () => {
+      const defaults = resolveDefaultEndpoints()
+      const url = parseAutoConnect(window.location.search)
+      const saved = loadConn()
+      const staleLocalConn = !!saved && defaults.remoteProxy && isLoopbackHost(saved.wsHost)
+      if (saved && !staleLocalConn) {
+        const target = url.serverHost ?? saved.serverHost
+        const isLegacyPublic = target === 'beta.xmage.today' || target === 'mage.xdhs.net'
+        if (!isLegacyPublic) {
+          setProxyHost(url.proxyHost ?? saved.wsHost)
+          setProxyPort(String(url.proxyPort ?? saved.proxyPort))
+          setServerHost(target)
+          setPort(String(url.serverPort ?? saved.port))
+          const nextPreset = presetOf(target, defaults.serverHost)
+          setPreset(nextPreset)
+          if (nextPreset === 'custom') setCustomOpen(true)
+        }
+        setUsername(url.username ?? saved.username)
+        if (saved.flagName) setFlagName(saved.flagName)
+        if (saved.avatarId) setAvatarId(saved.avatarId)
+      } else {
+        setProxyHost(url.proxyHost ?? defaults.proxyHost)
+        setProxyPort(String(url.proxyPort ?? defaults.proxyPort))
+        setServerHost(url.serverHost ?? defaults.serverHost)
+        setPort(String(url.serverPort ?? defaults.serverPort))
+        if (url.username) setUsername(url.username)
+        if (url.proxyHost || url.serverHost) {
+          const nextPreset = url.serverHost ? presetOf(url.serverHost, defaults.serverHost) : 'custom'
+          setPreset(nextPreset)
+          if (nextPreset === 'custom') setCustomOpen(true)
+        }
       }
     }
+    syncDefaults()
     const applySetupConn = (e: Event) => {
+      const defaults = resolveDefaultEndpoints()
       const conn = (e as CustomEvent<ConnectionInfo>).detail
       if (!conn) return
       setProxyHost(conn.wsHost)
@@ -154,21 +155,26 @@ export default function LoginScreen() {
       setPassword(conn.password)
       if (conn.flagName) setFlagName(conn.flagName)
       if (conn.avatarId) setAvatarId(conn.avatarId)
-      const nextPreset = presetOf(conn.serverHost)
+      const nextPreset = presetOf(conn.serverHost, defaults.serverHost)
       setPreset(nextPreset)
       setCustomOpen(nextPreset === 'custom')
     }
     window.addEventListener(SETUP_CONN_EVENT, applySetupConn)
-    return () => window.removeEventListener(SETUP_CONN_EVENT, applySetupConn)
+    window.addEventListener(DESKTOP_CONFIG_EVENT, syncDefaults)
+    return () => {
+      window.removeEventListener(SETUP_CONN_EVENT, applySetupConn)
+      window.removeEventListener(DESKTOP_CONFIG_EVENT, syncDefaults)
+    }
   }, [])
 
   const handleSelectPreset = (nextPreset: ServerPreset) => {
     setPreset(nextPreset)
     if (nextPreset === 'local') {
-      setProxyHost(DEFAULT_PROXY_HOST)
-      setProxyPort(String(BAKED_PROXY_PORT))
-      setServerHost(BAKED_SERVER_HOST)
-      setPort(BAKED_SERVER_PORT)
+      const defaults = resolveDefaultEndpoints()
+      setProxyHost(defaults.proxyHost)
+      setProxyPort(defaults.proxyPort)
+      setServerHost(defaults.serverHost)
+      setPort(defaults.serverPort)
       setCustomOpen(false)
     } else if (nextPreset === 'custom') {
       setCustomOpen(true)

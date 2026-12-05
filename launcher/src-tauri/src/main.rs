@@ -14,6 +14,39 @@ use tauri_plugin_updater::UpdaterExt;
 
 const DEFAULT_MANIFEST_URL: &str =
     "https://github.com/Adamychen/xmage-nexus/releases/latest/download/components-manifest.json";
+const DEFAULT_WEB_URL: &str = "http://100.88.183.66:5173";
+const DEFAULT_PROXY_URL: &str = "http://100.88.183.66:8787";
+const DEFAULT_SERVER_HOST: &str = "100.88.183.66";
+const DEFAULT_SERVER_PORT: u16 = 17171;
+const REMOTE_PROBE_TIMEOUT_MS: u64 = 2500;
+const CONFIG_FILE_NAME: &str = "commanderlab.json";
+
+#[derive(Debug, Default, Clone, serde::Deserialize, Serialize)]
+#[serde(default)]
+struct DesktopFileConfig {
+    #[serde(rename = "webUrl")]
+    web_url: Option<String>,
+    #[serde(rename = "tunnelUrl")]
+    tunnel_url: Option<String>,
+    #[serde(rename = "proxyUrl")]
+    proxy_url: Option<String>,
+    #[serde(rename = "serverHost")]
+    server_host: Option<String>,
+    #[serde(rename = "serverPort")]
+    server_port: Option<u16>,
+    #[serde(rename = "localServer")]
+    local_server: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DesktopConfig {
+    web_url: Option<String>,
+    proxy_url: String,
+    server_host: String,
+    server_port: u16,
+    local_server: bool,
+}
 
 #[derive(Clone, Serialize)]
 struct StateEvent {
@@ -152,12 +185,169 @@ fn append_bootstrap_log(app: &AppHandle, event: &StateEvent) {
 }
 
 fn data_root(app: &AppHandle) -> PathBuf {
-    if let Ok(dir) = std::env::var("NEXUS_DATA_DIR") {
+    if let Ok(dir) = std::env::var("COMMANDERLAB_DATA_DIR").or_else(|_| std::env::var("NEXUS_DATA_DIR")) {
         return PathBuf::from(dir);
     }
     app.path()
         .app_local_data_dir()
-        .unwrap_or_else(|_| std::env::temp_dir().join("xmage-nexus"))
+        .unwrap_or_else(|_| std::env::temp_dir().join("commanderlab"))
+}
+
+fn normalize_endpoint_url(raw: &str, default_scheme: &str) -> Option<String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("bundled")
+        || trimmed.eq_ignore_ascii_case("offline")
+        || trimmed.eq_ignore_ascii_case("local")
+    {
+        return None;
+    }
+    if trimmed.starts_with("http://")
+        || trimmed.starts_with("https://")
+        || trimmed.starts_with("ws://")
+        || trimmed.starts_with("wss://")
+    {
+        return Some(trimmed.to_string());
+    }
+    Some(format!("{default_scheme}://{trimmed}"))
+}
+
+fn parse_desktop_config_json(text: &str) -> Result<DesktopFileConfig, serde_json::Error> {
+    serde_json::from_str(text)
+}
+
+fn first_non_empty<'a, F>(keys: &[&str], env_get: &F) -> Option<String>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    keys.iter()
+        .filter_map(|k| env_get(k))
+        .map(|v| v.trim().to_string())
+        .find(|v| !v.is_empty())
+}
+
+fn resolve_desktop_config_with<F>(file_cfg: Option<&DesktopFileConfig>, env_get: F) -> DesktopConfig
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let raw_web = first_non_empty(&["COMMANDERLAB_URL", "COMMANDERLAB_WEB_URL"], &env_get)
+        .or_else(|| {
+            file_cfg
+                .and_then(|c| c.tunnel_url.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        })
+        .or_else(|| {
+            file_cfg
+                .and_then(|c| c.web_url.as_deref())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| DEFAULT_WEB_URL.to_string());
+
+    let web_url = normalize_endpoint_url(&raw_web, "https");
+
+    let raw_proxy = first_non_empty(&["COMMANDERLAB_PROXY_URL"], &env_get)
+        .or_else(|| {
+            file_cfg
+                .and_then(|c| c.proxy_url.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| DEFAULT_PROXY_URL.to_string());
+
+    let proxy_url = normalize_endpoint_url(&raw_proxy, "http")
+        .unwrap_or_else(|| DEFAULT_PROXY_URL.to_string());
+
+    let server_host = first_non_empty(&["COMMANDERLAB_SERVER_HOST"], &env_get)
+        .or_else(|| {
+            file_cfg
+                .and_then(|c| c.server_host.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| DEFAULT_SERVER_HOST.to_string());
+
+    let server_port = first_non_empty(&["COMMANDERLAB_SERVER_PORT"], &env_get)
+        .and_then(|v| v.parse::<u16>().ok())
+        .filter(|&p| p > 0)
+        .or_else(|| file_cfg.and_then(|c| c.server_port).filter(|&p| p > 0))
+        .unwrap_or(DEFAULT_SERVER_PORT);
+
+    let local_server = first_non_empty(&["COMMANDERLAB_LOCAL_SERVER", "NEXUS_LOCAL_SERVER"], &env_get)
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .or_else(|| file_cfg.and_then(|c| c.local_server))
+        .unwrap_or(false);
+
+    DesktopConfig {
+        web_url,
+        proxy_url,
+        server_host,
+        server_port,
+        local_server,
+    }
+}
+
+fn load_desktop_config(app: &AppHandle) -> DesktopConfig {
+    let mut candidates = vec![data_root(app).join(CONFIG_FILE_NAME)];
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join(CONFIG_FILE_NAME));
+        }
+    }
+    let file_cfg = candidates.into_iter().find_map(|path| {
+        let text = std::fs::read_to_string(&path).ok()?;
+        parse_desktop_config_json(&text).ok()
+    });
+    resolve_desktop_config_with(file_cfg.as_ref(), |k| std::env::var(k).ok())
+}
+
+fn encode_query_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for byte in s.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => {
+                out.push_str(&format!("%{:02X}", byte));
+            }
+        }
+    }
+    out
+}
+
+fn build_remote_entry_url(base_web_url: &str, cfg: &DesktopConfig) -> String {
+    let sep = if base_web_url.contains('?') { '&' } else { '?' };
+    let server = format!("{}:{}", cfg.server_host, cfg.server_port);
+    format!(
+        "{base_web_url}{sep}defaultProxy={}&defaultServer={}",
+        encode_query_component(&cfg.proxy_url),
+        encode_query_component(&server)
+    )
+}
+
+fn build_desktop_globals_script(cfg: &DesktopConfig) -> String {
+    let json = serde_json::to_string(cfg).unwrap_or_else(|_| "{}".to_string());
+    format!(
+        "window.__COMMANDERLAB_DESKTOP__ = {json}; window.dispatchEvent(new Event('commanderlab:desktop-config'));"
+    )
+}
+
+fn probe_remote_url(url: &str, timeout: Duration) -> bool {
+    fetch::download_text(url, timeout).is_ok()
+}
+
+fn show_main_and_close_splash(app: &AppHandle) {
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.show();
+        let _ = main.set_focus();
+    }
+    if let Some(splash) = app.get_webview_window("splash") {
+        let _ = splash.close();
+    }
 }
 
 fn manifest_spec() -> String {
@@ -373,6 +563,10 @@ fn error_code(message: &str) -> String {
 }
 
 fn bootstrap_or_update(app: &AppHandle) -> Result<(), String> {
+    let cfg = load_desktop_config(app);
+    if !cfg.local_server {
+        return launch_remote_or_fallback(app, &cfg);
+    }
     let skip = *app.state::<Bootstrap>().skip_update.lock().unwrap();
     if !skip {
         if let Some(info) = check_for_update(app)? {
@@ -381,6 +575,40 @@ fn bootstrap_or_update(app: &AppHandle) -> Result<(), String> {
         }
     }
     bootstrap(app)
+}
+
+fn launch_remote_or_fallback(app: &AppHandle, cfg: &DesktopConfig) -> Result<(), String> {
+    emit_state(app, "checking", None, None);
+    let mut navigated_remote = false;
+    if let Some(ref web_url) = cfg.web_url {
+        if probe_remote_url(web_url, Duration::from_millis(REMOTE_PROBE_TIMEOUT_MS)) {
+            let entry = build_remote_entry_url(web_url, cfg);
+            match entry.parse::<tauri::Url>() {
+                Ok(parsed) => {
+                    if let Some(main) = app.get_webview_window("main") {
+                        if let Err(err) = main.navigate(parsed) {
+                            eprintln!("[desktop] remote navigate failed ({entry}): {err}; falling back to bundled UI");
+                        } else {
+                            navigated_remote = true;
+                        }
+                    }
+                }
+                Err(err) => {
+                    eprintln!("[desktop] invalid remote URL ({entry}): {err}; falling back to bundled UI");
+                }
+            }
+        } else {
+            eprintln!("[desktop] remote UI unreachable ({web_url}); falling back to bundled UI");
+        }
+    }
+    if !navigated_remote {
+        if let Some(main) = app.get_webview_window("main") {
+            let _ = main.eval(&build_desktop_globals_script(cfg));
+        }
+    }
+    emit_state(app, "ready", None, None);
+    show_main_and_close_splash(app);
+    Ok(())
 }
 
 const UPDATE_CHECK_INTERVAL_SECS: u64 = 24 * 3600;
@@ -614,13 +842,7 @@ fn bootstrap(app: &AppHandle) -> Result<(), String> {
     }
 
     emit_state(app, "ready", None, None);
-    if let Some(main) = app.get_webview_window("main") {
-        let _ = main.show();
-        let _ = main.set_focus();
-    }
-    if let Some(splash) = app.get_webview_window("splash") {
-        let _ = splash.close();
-    }
+    show_main_and_close_splash(app);
     Ok(())
 }
 
@@ -853,12 +1075,17 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("failed to run XMage Nexus");
+        .expect("failed to run CommanderLab");
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{error_code, rotate_log, update_check_due_secs, wait_log, Contract, UPDATE_CHECK_INTERVAL_SECS};
+    use super::{
+        build_desktop_globals_script, build_remote_entry_url, error_code, normalize_endpoint_url,
+        parse_desktop_config_json, resolve_desktop_config_with, rotate_log, update_check_due_secs,
+        wait_log, Contract, DEFAULT_PROXY_URL, DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT,
+        DEFAULT_WEB_URL, UPDATE_CHECK_INTERVAL_SECS,
+    };
 
     const CONTRACT_BASE: &str = r#"{
         "server": {"mainClass": "mage.server.Main", "classpath": ["lib/*"], "port": 17171},
@@ -957,5 +1184,60 @@ mod tests {
         assert!(update_check_due_secs(100, 100 + UPDATE_CHECK_INTERVAL_SECS));
         assert!(!update_check_due_secs(100, 100 + UPDATE_CHECK_INTERVAL_SECS - 1));
         assert!(!update_check_due_secs(200, 100));
+    }
+
+    #[test]
+    fn desktop_config_defaults_to_tailscale_endpoints() {
+        let cfg = resolve_desktop_config_with(None, |_| None);
+        assert_eq!(cfg.web_url.as_deref(), Some(DEFAULT_WEB_URL));
+        assert_eq!(cfg.proxy_url, DEFAULT_PROXY_URL);
+        assert_eq!(cfg.server_host, DEFAULT_SERVER_HOST);
+        assert_eq!(cfg.server_port, DEFAULT_SERVER_PORT);
+        assert!(!cfg.local_server);
+    }
+
+    #[test]
+    fn desktop_config_respects_tunnel_file_and_env_overrides() {
+        let file = parse_desktop_config_json(
+            r#"{
+                "tunnelUrl": "https://commander.trycloudflare.com/",
+                "proxyUrl": "wss://ws.trycloudflare.com/",
+                "serverHost": "100.88.183.66",
+                "serverPort": 17172
+            }"#,
+        )
+        .unwrap();
+        let mut env = std::collections::HashMap::new();
+        env.insert("COMMANDERLAB_URL", "https://override.example.com/");
+        let cfg = resolve_desktop_config_with(Some(&file), |k| env.get(k).map(|s| (*s).to_string()));
+        assert_eq!(cfg.web_url.as_deref(), Some("https://override.example.com"));
+        assert_eq!(cfg.proxy_url, "wss://ws.trycloudflare.com");
+        assert_eq!(cfg.server_host, "100.88.183.66");
+        assert_eq!(cfg.server_port, 17172);
+        assert!(!cfg.local_server);
+    }
+
+    #[test]
+    fn desktop_config_supports_bundled_offline_fallback_and_query_params() {
+        assert_eq!(normalize_endpoint_url("bundled", "https"), None);
+        assert_eq!(normalize_endpoint_url("offline", "https"), None);
+        assert_eq!(
+            normalize_endpoint_url("lab.example.com/", "https").as_deref(),
+            Some("https://lab.example.com")
+        );
+        let cfg = resolve_desktop_config_with(None, |k| {
+            if k == "COMMANDERLAB_URL" {
+                Some("bundled".to_string())
+            } else {
+                None
+            }
+        });
+        assert!(cfg.web_url.is_none());
+        let remote = resolve_desktop_config_with(None, |_| None);
+        let entry = build_remote_entry_url(DEFAULT_WEB_URL, &remote);
+        assert!(entry.starts_with("http://100.88.183.66:5173?defaultProxy="));
+        assert!(entry.contains("defaultServer=100.88.183.66%3A17171"));
+        let script = build_desktop_globals_script(&remote);
+        assert!(script.contains("\"proxyUrl\":\"http://100.88.183.66:8787\""));
     }
 }
