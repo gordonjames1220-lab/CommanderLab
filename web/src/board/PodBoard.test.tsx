@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import PodBoard from './PodBoard'
-import { PRIORITY_HIGHLIGHT_DEBOUNCE_MS } from './TwoHeadedBoard'
+import { PRIORITY_HIGHLIGHT_DEBOUNCE_MS, podQuadrantOrder } from './TwoHeadedBoard'
 import { setSetting } from '../state/store'
 import TurnOrderRing from './TurnOrderRing'
 import CommanderDamageMatrix, { COMMANDER_LETHAL } from '../game/CommanderDamageMatrix'
@@ -575,12 +575,13 @@ describe('PodBoard', () => {
   it('renders the bottom-right opponent mirrored with opponent role (not player)', () => {
     const game = fourPlayerGame()
     const { container } = render(<PodBoard game={game} />)
-    const daveZone = container.querySelector('.board-zone[data-player-id="p4"]')
-    expect(daveZone).not.toBeNull()
-    expect(daveZone?.classList.contains('opponent-zone')).toBe(true)
-    expect(daveZone?.classList.contains('player-zone')).toBe(false)
-    expect(daveZone?.classList.contains('zone-bottom')).toBe(true)
-    expect(daveZone?.classList.contains('mirrored')).toBe(true)
+    // Clockwise from p1 at BL in [p1, p2, p3, p4] (XMage reverse turn order): BL=p1, TL=p4, TR=p3, BR=p2
+    const brZone = container.querySelector('[data-quadrant-seat="br"] .board-zone[data-player-id="p2"]')
+    expect(brZone).not.toBeNull()
+    expect(brZone?.classList.contains('opponent-zone')).toBe(true)
+    expect(brZone?.classList.contains('player-zone')).toBe(false)
+    expect(brZone?.classList.contains('zone-bottom')).toBe(true)
+    expect(brZone?.classList.contains('mirrored')).toBe(true)
   })
 
   it('marks empty-board zones so the status row stays visible (avatar/hand/resources)', () => {    const game = makeGameView({
@@ -741,11 +742,13 @@ describe('PodBoard', () => {
 
       const { container, rerender, getByTestId } = render(<PodBoard game={stateFor('p1', 'p1')} />)
       const initialSeats = seatsOf(container)
+      // True XMage turn order (reverse of [p1,p2,p3,p4] = p4->p3->p2->p1) clockwise from p1:
+      // BL=p1 (me), TL=p4 (next), TR=p3 (2nd), BR=p2 (acts right before me)
       expect(initialSeats).toEqual({
-        tl: 'pod-quadrant-p2',
+        tl: 'pod-quadrant-p4',
         tr: 'pod-quadrant-p3',
         bl: 'pod-quadrant-p1',
-        br: 'pod-quadrant-p4',
+        br: 'pod-quadrant-p2',
       })
 
       for (const [activeId, priorityId] of [
@@ -861,6 +864,10 @@ describe('PodBoard', () => {
     const threeView = render(<PodBoard game={threePlayer} />)
     expect(threeView.getByTestId('pod-quadrant-p3').getAttribute('data-active-turn')).toBe('true')
     expect(threeView.getByTestId('pod-quadrant-p2').getAttribute('data-has-priority')).toBe('true')
+    expect(threeView.getByTestId('seat-phase-stops-p2')).toBeTruthy()
+    expect(threeView.getByTestId('seat-phase-stops-p3')).toBeTruthy()
+    expect(threeView.queryByTestId('seat-phase-stops-p1')).toBeNull()
+    expect(threeView.getByTestId('seat-stop-p2-endStep').getAttribute('data-stop-state')).toBe('locked')
     expect(threeView.getByTestId('pod-quadrant-p1').hasAttribute('data-active-turn')).toBe(false)
     expect(threeView.getByTestId('pod-quadrant-p1').hasAttribute('data-has-priority')).toBe(false)
   })
@@ -999,5 +1006,65 @@ describe('PodBoard', () => {
     const alice2 = enchTarget.getByTestId('pod-quadrant-p1').querySelector('.board-zone')!
     expect(alice2.querySelector('.bz-permanents-row')?.classList.contains('target-zone')).toBe(false)
     expect(alice2.querySelector('.bz-creatures-row')?.classList.contains('target-zone')).toBe(true)
+  })
+
+  it('orders 4-player and 3-player pod quadrants clockwise in true XMage turn order regardless of local player index', () => {
+    const seatsOf = (root: HTMLElement) => ({
+      tl: root.querySelector('[data-quadrant-seat="tl"]')?.getAttribute('data-testid'),
+      tr: root.querySelector('[data-quadrant-seat="tr"]')?.getAttribute('data-testid'),
+      bl: root.querySelector('[data-quadrant-seat="bl"]')?.getAttribute('data-testid'),
+      br: root.querySelector('[data-quadrant-seat="br"]')?.getAttribute('data-testid'),
+    })
+
+    // Server list [Bob, Alice(me), Dave, Carol] -> XMage turn order is [Carol, Dave, Alice(me), Bob]
+    // Clockwise from Alice: BL=Alice, TL=Bob, TR=Carol, BR=Dave
+    const fourMixed = makeGameView({
+      activePlayerId: 'p-alice',
+      players: [
+        makePlayer({ playerId: 'p-bob', name: 'Bob', commandList: [] }),
+        makePlayer({ playerId: 'p-alice', name: 'Alice', controlled: true, isActive: true, commandList: [] }),
+        makePlayer({ playerId: 'p-dave', name: 'Dave', commandList: [] }),
+        makePlayer({ playerId: 'p-carol', name: 'Carol', commandList: [] }),
+      ],
+    })
+    expect(podQuadrantOrder(fourMixed.players).map((p) => p?.playerId)).toEqual([
+      'p-bob',
+      'p-carol',
+      'p-alice',
+      'p-dave',
+    ])
+    const fourView = render(<PodBoard game={fourMixed} />)
+    expect(seatsOf(fourView.container)).toEqual({
+      bl: 'pod-quadrant-p-alice',
+      tl: 'pod-quadrant-p-bob',
+      tr: 'pod-quadrant-p-carol',
+      br: 'pod-quadrant-p-dave',
+    })
+    // Opponent quadrants render compact phase stop bars while local player's quadrant does not
+    expect(fourView.getByTestId('pod-quadrant-p-bob').querySelector('[data-testid="seat-phase-stops-p-bob"]')).not.toBeNull()
+    expect(fourView.getByTestId('pod-quadrant-p-carol').querySelector('[data-testid="seat-phase-stops-p-carol"]')).not.toBeNull()
+    expect(fourView.getByTestId('pod-quadrant-p-dave').querySelector('[data-testid="seat-phase-stops-p-dave"]')).not.toBeNull()
+    expect(fourView.queryByTestId('seat-phase-stops-p-alice')).toBeNull()
+    fourView.unmount()
+
+    // 3-player pod [Bob, Alice(me), Carol] -> XMage turn order is [Carol, Alice(me), Bob]
+    // Clockwise from Alice: BL=Alice, TL=Bob (next), TR=Carol (acts before Alice), BR=empty
+    const threeMixed = makeGameView({
+      activePlayerId: 'p-alice',
+      players: [
+        makePlayer({ playerId: 'p-bob', name: 'Bob', commandList: [] }),
+        makePlayer({ playerId: 'p-alice', name: 'Alice', controlled: true, isActive: true, commandList: [] }),
+        makePlayer({ playerId: 'p-carol', name: 'Carol', commandList: [] }),
+      ],
+    })
+    const threeView = render(<PodBoard game={threeMixed} />)
+    expect(seatsOf(threeView.container)).toEqual({
+      bl: 'pod-quadrant-p-alice',
+      tl: 'pod-quadrant-p-bob',
+      tr: 'pod-quadrant-p-carol',
+      br: 'pod-quadrant-empty-br',
+    })
+    expect(threeView.container.querySelector('.pod-board')?.classList.contains('pod-board--bottom-full')).toBe(true)
+    threeView.unmount()
   })
 })

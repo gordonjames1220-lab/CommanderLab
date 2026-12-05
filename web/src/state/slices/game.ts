@@ -4,6 +4,7 @@ import type { FeedbackPrompt, FeedbackCard } from '../../game/feedback'
 import { loadActiveDeck } from '../persistence'
 import type { TurnRecap } from '../../game/turnRecap'
 import type { RollbackVote } from '../rollbackVote'
+import type { SeatPhaseStopsByPlayer } from '../../game/seatPhaseStops'
 
 export interface CombatState {
   mode: 'attack' | 'block'
@@ -113,6 +114,8 @@ export interface GameSlice {
   priorityRequest: GameView | null
   waitingFor: string | null
   elimination: EliminationState | null
+  /** Arena-style 3-state ('off' | 'once' | 'locked') per-player phase stops. */
+  seatPhaseStops: SeatPhaseStopsByPlayer
 }
 
 export const initialGame: GameSlice = {
@@ -148,4 +151,5 @@ export const initialGame: GameSlice = {
   priorityRequest: null,
   waitingFor: null,
   elimination: null,
+  seatPhaseStops: {},
 }

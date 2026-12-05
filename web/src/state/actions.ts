@@ -2,12 +2,17 @@ import { mergeOutReason, outReasonKey, parseOutReason } from '../board/outReason
 import { getState, setState } from './state'
 import * as cmds from '../net/commands'
 import { cleanMageText } from '../game/gameEventParser'
-import type { ChatMessageEvent, DeckJson, GameView } from '../net/types'
+import type { ChatMessageEvent, DeckJson, GameView, PlayerView } from '../net/types'
 import { advanceProgress, dungeonProgressKey, findDungeonGraph, parseDungeonEntry } from '../game/dungeons'
 import { parseRoomDoor, roomDoorKey, mergeRoomDoor } from '../game/rooms'
 import { parseSpeedLevel, speedLevelKey } from '../game/speed'
 import { pushServerPreferences } from './serverPreferences'
 import { decideStop } from '../game/stopPolicy'
+import {
+  applySettingsToSeatPhaseStops,
+  toggleSeatStopInMap,
+  type SeatStepKey,
+} from '../game/seatPhaseStops'
 import { manaPaymentActions } from '../game/manaPayment'
 import { serverAutoAnswerActions } from '../game/autoAnswers'
 import { gameplayPreset, PRESET_OWNED_KEYS, type GameplayPresetId } from '../settings/gameplayPresets'
@@ -502,7 +507,12 @@ export function setSetting<K extends keyof AppState['settings']>(key: K, value: 
     next.gameplayPreset = null
     saveGameplayPreset(null)
   }
-  setState({ settings: next })
+  const game = getState().game
+  const curSeatStops = getState().seatPhaseStops
+  const nextSeatStops = key === 'phaseStops' && game?.players?.length && Object.keys(curSeatStops).length > 0
+    ? applySettingsToSeatPhaseStops(curSeatStops, game.players, next.phaseStops)
+    : undefined
+  setState(nextSeatStops ? { settings: next, seatPhaseStops: nextSeatStops } : { settings: next })
   persistClientSettings(next, prev)
   if (key === 'autoAnswers') syncAutoAnswersToServer()
   // One set of stops (SET-11): a change from Settings or from the board reaches the
@@ -510,8 +520,41 @@ export function setSetting<K extends keyof AppState['settings']>(key: K, value: 
   // object, so changing it mid-game reaches the other seats the same way (APR-6).
   if (key === 'smartStops' || key === 'phaseStops' || key === 'manaPayment' || key === 'sleeveId') {
     const gameId = getState().gameId
-    if (gameId && (getState().game?.players ?? []).some((p) => p.controlled)) pushServerPreferences(next)
+    if (gameId && (getState().game?.players ?? []).some((p) => p.controlled)) {
+      pushServerPreferences(next, getState().game, nextSeatStops ?? getState().seatPhaseStops)
+    }
   }
+}
+
+function updateSeatPhaseStop(
+  playerOrId: string | (Pick<PlayerView, 'playerId'> & { controlled?: boolean }),
+  stepKey: SeatStepKey,
+  forceLock: boolean,
+) {
+  const s = getState()
+  const playerId = typeof playerOrId === 'string' ? playerOrId : playerOrId.playerId
+  const gamePlayer = s.game?.players?.find((p) => p.playerId === playerId)
+  const target = gamePlayer ?? (typeof playerOrId === 'string' ? { playerId, controlled: false } : playerOrId)
+  const nextSeatStops = toggleSeatStopInMap(s.seatPhaseStops, target, stepKey, s.settings.phaseStops, forceLock)
+  if (nextSeatStops === s.seatPhaseStops) return
+  setState({ seatPhaseStops: nextSeatStops })
+  if (s.gameId && (s.game?.players ?? []).some((p) => p.controlled)) {
+    pushServerPreferences(s.settings, s.game, nextSeatStops)
+  }
+}
+
+export function cycleSeatPhaseStop(
+  playerOrId: string | (Pick<PlayerView, 'playerId'> & { controlled?: boolean }),
+  stepKey: SeatStepKey,
+) {
+  updateSeatPhaseStop(playerOrId, stepKey, false)
+}
+
+export function lockSeatPhaseStop(
+  playerOrId: string | (Pick<PlayerView, 'playerId'> & { controlled?: boolean }),
+  stepKey: SeatStepKey,
+) {
+  updateSeatPhaseStop(playerOrId, stepKey, true)
 }
 
 /**
@@ -531,12 +574,15 @@ export function applyGameplayPreset(id: GameplayPresetId) {
   const s = getState()
   const preset = gameplayPreset(id)
   const next: AppState['settings'] = { ...s.settings, ...preset.bundle, gameplayPreset: id }
-  setState({ settings: next })
+  const nextSeatStops = s.game?.players?.length
+    ? applySettingsToSeatPhaseStops(s.seatPhaseStops, s.game.players, next.phaseStops)
+    : undefined
+  setState(nextSeatStops ? { settings: next, seatPhaseStops: nextSeatStops } : { settings: next })
   saveGameplayPreset(id)
   persistClientSettings(next, s.settings)
   if (!s.gameId) return
   for (const action of manaPaymentActions(next.manaPayment)) void cmds.sendManaPaymentMode(action, s.gameId)
-  pushServerPreferences(next)
+  pushServerPreferences(next, s.game, nextSeatStops ?? s.seatPhaseStops)
   void cmds.sendPlayerAction(next.holdPriority ? 'HOLD_PRIORITY' : 'UNHOLD_PRIORITY', s.gameId)
 }
 
@@ -553,7 +599,7 @@ function priorityStopReason(s: AppState, game: GameView): PriorityStopReason | n
   if (isRollbackVoting(s.rollbackVote, s.gameId)) return 'rollback-vote'
   if (isControllingPriority(game)) return 'controlled-priority'
   if (s.combat && s.combat.selectable.length > 0) return 'combat'
-  if (decideStop(game, s.settings.phaseStops).action === 'stop') return 'phase-stop'
+  if (decideStop(game, s.settings.phaseStops, s.seatPhaseStops).action === 'stop') return 'phase-stop'
   return null
 }
 

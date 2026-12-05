@@ -67,6 +67,12 @@ export function isWaitingForMessage(message: string): boolean {
   return waitingForName(message) !== null
 }
 
+const RAW_GAME_CHOICE_EVENT_RE = /^evento\s+GAME_CHOOSE_CHOICE\b/i
+
+export function isSuppressedGameLogMessage(message: string): boolean {
+  return isWaitingForMessage(message) || RAW_GAME_CHOICE_EVENT_RE.test(message.trim())
+}
+
 export function formatElapsed(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds))
   const mins = Math.floor(total / 60)

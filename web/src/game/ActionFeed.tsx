@@ -8,7 +8,7 @@ import { useFeedItems } from './useFeedItems'
 import ActionFeedCard from './ActionFeedCard'
 import FormattedText from './FormattedText'
 import { formatFeedTime } from './feedTime'
-import { isWaitingForMessage } from './waitingState'
+import { isSuppressedGameLogMessage } from './waitingState'
 import FloatingCardPreview from '../board/FloatingCardPreview'
 import type { CardView, PermanentView } from '../net/types'
 import { useTranslation, plural } from '../i18n'
@@ -125,7 +125,7 @@ export default function ActionFeed({ onHover }: ActionFeedProps) {
         ) : (
           <div className="action-feed-raw-list">
             {log
-              .filter((e) => (e.channel ?? 'game') === 'game' && !isWaitingForMessage(e.text))
+              .filter((e) => (e.channel ?? 'game') === 'game' && !isSuppressedGameLogMessage(e.text))
               .slice(-100)
               .map((entry, i) => (
               <div key={entry.id ?? i} className="game-log-entry">

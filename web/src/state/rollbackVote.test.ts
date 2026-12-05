@@ -17,6 +17,7 @@ vi.mock('../net/commands', () => ({
   sendPlayerAction: vi.fn().mockResolvedValue({ ok: true }),
   sendPlayerBoolean: vi.fn(),
   sendPlayerUUID: vi.fn(),
+  updatePreferences: vi.fn().mockResolvedValue({ ok: true }),
 }))
 
 const GAME = 'g-4p'

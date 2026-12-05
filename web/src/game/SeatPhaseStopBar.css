@@ -1,0 +1,102 @@
+.seat-phase-stops {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-0h);
+  padding: var(--sp-0h) var(--sp-0h);
+  border-radius: var(--r-sm);
+  background: rgb(var(--ink-rgb) / 0.9);
+  border: 1px solid var(--line-2);
+  pointer-events: auto;
+  flex-shrink: 0;
+  animation: none;
+  transition: none;
+}
+
+.seat-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 19px;
+  padding: 0 var(--sp-0h);
+  border-radius: var(--r-xs);
+  font-family: var(--font-display, sans-serif);
+  font-size: var(--fs-3xs);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  animation: none;
+  transition: none;
+}
+
+.seat-phase-stops.is-compact .seat-stop-btn {
+  min-width: 20px;
+  height: 17px;
+  padding: 0 var(--sp-0h);
+  font-size: var(--fs-3xs);
+}
+
+/* Off: muted slate pill */
+.seat-stop-btn--off {
+  background: rgb(var(--scrim-rgb) / 0.45);
+  border: 1px solid var(--line-1);
+  color: var(--fg-2);
+}
+
+.seat-stop-btn--off:hover {
+  background: var(--ink-3);
+  border-color: var(--line-3);
+  color: var(--fg-hi);
+}
+
+/* Once (1st click): hollow / ring cyan */
+.seat-stop-btn--once {
+  background: var(--brand-soft);
+  border: 2px solid var(--brand-fg);
+  box-shadow: inset 0 0 0 1px rgb(var(--brand-rgb) / 0.35);
+  color: var(--brand-fg);
+}
+
+.seat-stop-btn--once:hover {
+  background: rgb(var(--brand-rgb) / 0.24);
+}
+
+/* Locked (2nd click / double-click): solid filled cyan (opponents) or gold (self) */
+.seat-stop-btn--locked {
+  background: var(--brand);
+  border: 1px solid var(--brand-fg);
+  color: var(--ink-0);
+}
+
+.seat-stop-btn--locked.is-self {
+  background: var(--gold-500);
+  border: 1px solid var(--gold-300);
+  color: var(--ink-0);
+}
+
+.seat-stop-btn--locked:hover {
+  background: var(--brand-fg);
+}
+
+.seat-stop-btn--locked.is-self:hover {
+  background: var(--gold-300);
+}
+
+/* Static marker for whichever step is active right now */
+.seat-stop-btn.is-active-step {
+  box-shadow: 0 0 0 1px var(--fg-hi);
+}
+
+.seat-stop-btn--once.is-active-step {
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--brand-rgb) / 0.35),
+    0 0 0 1px var(--fg-hi);
+}
+
+html.fx-off .seat-phase-stops,
+html.fx-off .seat-stop-btn {
+  animation: none;
+  transition: none;
+}

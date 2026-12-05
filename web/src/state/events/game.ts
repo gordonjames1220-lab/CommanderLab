@@ -21,6 +21,14 @@ import { clearFlights } from '../../board/flightManager'
 import type { Snapshot, EmbeddedGame } from './context'
 import { waitingForName } from '../../game/waitingState'
 import { sniffShuffle } from '../../board/shuffleFx'
+import {
+  advanceSeatPhaseStops,
+  computeDynamicPhaseStops,
+  ensureSeatPhaseStops,
+  initSeatPhaseStops,
+  resolveActivePlayerId,
+  samePhaseStops,
+} from '../../game/seatPhaseStops'
 
 interface GameMeta {
   gameId: string
@@ -89,7 +97,7 @@ export function handleStartGame(data: unknown, s: Snapshot): void {
     setState({ log: getState().log.filter((e) => (e.channel ?? 'system') !== 'game') })
   }
   const switchingGame = (d?.gameId ?? null) !== s.gameId
-  setState({ phase: 'game', watchingTable: null, stagingTableId: null, stagingIsTournament: false, gameId: d?.gameId ?? null, gameChatId: null, gameEnd: null, sideboardScreen: null, pendingSideboardScreen: null, rollbackPendingFor: null, rollbackPendingAt: null, rollbackVote: null, elimination: null, ...(switchingGame ? { feedback: null, playableIds: [], playableWindow: null, combat: null } : null) })
+  setState({ phase: 'game', watchingTable: null, stagingTableId: null, stagingIsTournament: false, gameId: d?.gameId ?? null, gameChatId: null, gameEnd: null, sideboardScreen: null, pendingSideboardScreen: null, rollbackPendingFor: null, rollbackPendingAt: null, rollbackVote: null, elimination: null, ...(switchingGame ? { feedback: null, playableIds: [], playableWindow: null, combat: null, seatPhaseStops: {} } : null) })
   addLog('partida', `${tStatic('lobby','start_match_btn')}${d?.tableName ? ` (${d.tableName})` : ''}`)
   if (isNewGame) {
     pushServerPreferences()
@@ -123,31 +131,53 @@ export function handleGameUpdate(method: string, objectId: string | null, data: 
   if (embeddedGame) {
     if (embeddedGame.players?.some((p) => p.controlled)) lastSeenGame = embeddedGame
     const fresh = getState()
+    const viewApplied = fresh.game !== s.game
     const { ids, window: playableWindow } = consolidatePlayables(
       embeddedGame, method, fresh.feedback, fresh.playableIds, fresh.playableWindow,
     )
     const patch: Partial<typeof s> = { playableIds: ids, playableWindow }
+    const hasControlled = (embeddedGame.players ?? []).some((p) => p.controlled)
     if (method === 'GAME_INIT') {
       if (objectId) rememberGameStart(objectId, embeddedGame)
       patch.gameEnd = null
       patch.elimination = null
       patch.feedback = null
       patch.waitingFor = null
+      const seatStops = initSeatPhaseStops(embeddedGame.players, fresh.settings.phaseStops)
+      patch.seatPhaseStops = seatStops
       if (objectId && !fresh.gameChatId) {
         void cmds.getGameChatId(objectId).then((cid) => {
           setState({ gameChatId: cid ?? null })
           if (cid) void cmds.joinChat(cid)
         })
       }
-      if (objectId && (embeddedGame.players ?? []).some((p) => p.controlled)) {
-        for (const action of manaPaymentActions(getState().settings.manaPayment)) {
+      if (objectId && hasControlled) {
+        for (const action of manaPaymentActions(fresh.settings.manaPayment)) {
           void cmds.sendManaPaymentMode(action, objectId)
         }
         // respuestas Sí/No recordadas: las aplica el HumanPlayer de XMage
-        for (const { action, data } of serverAutoAnswerActions(getState().settings.autoAnswers ?? [])) {
+        for (const { action, data } of serverAutoAnswerActions(fresh.settings.autoAnswers ?? [])) {
           void cmds.sendPlayerAction(action, objectId, data)
         }
-        pushServerPreferences()
+        pushServerPreferences(fresh.settings, embeddedGame, seatStops)
+      }
+    } else if (viewApplied) {
+      const baseSeatStops = !fresh.settings.smartStops
+        ? ensureSeatPhaseStops(fresh.seatPhaseStops, embeddedGame.players, fresh.settings.phaseStops)
+        : fresh.seatPhaseStops
+      const nextSeatStops = Object.keys(baseSeatStops).length > 0
+        ? advanceSeatPhaseStops(baseSeatStops, s.game, embeddedGame)
+        : baseSeatStops
+      if (nextSeatStops !== fresh.seatPhaseStops) {
+        patch.seatPhaseStops = nextSeatStops
+      }
+      if (objectId && hasControlled && !fresh.settings.smartStops) {
+        const activeChanged = resolveActivePlayerId(s.game) !== resolveActivePlayerId(embeddedGame)
+        const prevStops = computeDynamicPhaseStops(s.game, fresh.seatPhaseStops, fresh.settings.phaseStops)
+        const nextStops = computeDynamicPhaseStops(embeddedGame, nextSeatStops, fresh.settings.phaseStops)
+        if (!s.game || activeChanged || !samePhaseStops(prevStops, nextStops)) {
+          pushServerPreferences(fresh.settings, embeddedGame, nextSeatStops)
+        }
       }
     }
     if (method === 'GAME_SELECT') {

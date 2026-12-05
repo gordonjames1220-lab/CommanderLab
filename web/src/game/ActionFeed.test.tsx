@@ -405,4 +405,50 @@ describe('ActionFeed & ActionFeedCard', () => {
     expect(container.textContent).toContain('Rhystic Study')
     expect(container.textContent).toContain('Arcane Signet')
   })
+
+  it('suppresses raw "evento GAME_CHOOSE_CHOICE" entries from game log and ActionFeed visual/raw views', () => {
+    act(() => {
+      setState({ phase: 'game', gameId: 'g-choice', log: [] })
+      handleMessage({
+        type: 'event',
+        method: 'GAME_CHOOSE_CHOICE',
+        messageId: 10,
+        objectId: 'g-choice',
+        data: {
+          message: 'Choose a creature type',
+          choices: ['Elf', 'Goblin'],
+          specialEnabled: false,
+        },
+      } as never)
+      setState({
+        log: [
+          ...logEntries('evento GAME_CHOOSE_CHOICE', "<font color='#20B2AA'>Alice</font> draws a card"),
+        ],
+      })
+    })
+
+    const { container, getByText } = render(<ActionFeed />)
+    expect(container.textContent).not.toContain('GAME_CHOOSE_CHOICE')
+    expect(container.textContent).not.toContain('evento GAME_CHOOSE_CHOICE')
+    expect(container.textContent).toContain('Alice')
+
+    fireEvent.click(getByText('Texto'))
+    expect(container.textContent).not.toContain('GAME_CHOOSE_CHOICE')
+    expect(container.textContent).not.toContain('evento GAME_CHOOSE_CHOICE')
+    expect(container.textContent).toContain('Alice draws a card')
+
+    // Direct handleMessage for GAME_CHOOSE_CHOICE never writes 'evento GAME_CHOOSE_CHOICE' to store.log
+    act(() => {
+      setState({ log: [] })
+      handleMessage({
+        type: 'event',
+        method: 'GAME_CHOOSE_CHOICE',
+        messageId: 11,
+        objectId: 'g-choice',
+        data: { message: 'Choose a color', choices: ['Blue', 'Red'], specialEnabled: false },
+      } as never)
+    })
+    const logs = (render(<ActionFeed />).container.textContent ?? '')
+    expect(logs).not.toContain('GAME_CHOOSE_CHOICE')
+  })
 })

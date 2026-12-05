@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decideStop } from './stopPolicy'
 import { PHASES, ALL_PHASE_STOPS, DEFAULT_PHASE_STOPS, clonePhaseStops, serverPhaseStops } from './phaseStops'
+import { initSeatPhaseStops, toggleSeatStopInMap } from './seatPhaseStops'
 import { makeGameView, makePlayer } from '../__fixtures__/gameViews'
 import landDropFrame from '../../fixtures/recorded/land-drop.json'
 import dayNightFrame from '../../fixtures/recorded/day-night.json'
@@ -71,6 +72,20 @@ describe('decideStop', () => {
   it('real frame: an opponent-turn window with only untapped lands passes with every stop off', () => {
     const game = (dayNightFrame as unknown as { gameView: GameView }).gameView
     expect(decideStop(game, noStops()).action).toBe('pass')
+  })
+
+  it('honors per-seat one-shot and locked stops when seatStops are provided', () => {
+    const opp = makePlayer({ playerId: 'p-opp', name: 'Opp', controlled: false, isActive: true })
+    const me = makePlayer({ playerId: 'p-me', name: 'Alice', controlled: true, hasPriority: true })
+    const players = [me, opp]
+    let seats = initSeatPhaseStops(players)
+    seats = toggleSeatStopInMap(seats, opp, 'attackers') // once AT on Opp
+
+    const atOpp = makeGameView({ step: 'DECLARE_ATTACKERS', activePlayerId: 'p-opp', players })
+    const upOpp = makeGameView({ step: 'UPKEEP', activePlayerId: 'p-opp', players })
+
+    expect(decideStop(atOpp, noStops(), seats)).toEqual({ action: 'stop', reason: 'user-stop' })
+    expect(decideStop(upOpp, noStops(), seats)).toEqual({ action: 'pass', reason: 'nothing-to-do' })
   })
 })
 

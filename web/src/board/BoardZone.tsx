@@ -6,6 +6,7 @@ import HandZone from './HandZone'
 import HandViewer from './HandViewer'
 import ResourceBar from '../game/ResourceBar'
 import PlayerInfoBar from '../game/PlayerInfoBar'
+import SeatPhaseStopBar from '../game/SeatPhaseStopBar'
 import CommandZone, { commandSlotCounts, hasCommandObjects } from './CommandZone'
 import { useDragScroll } from './useDragScroll'
 import { useTapFlip } from './useTapFlip'
@@ -615,6 +616,9 @@ export default function BoardZone({
         handView={portrait && handViewable ? { known: knownHandEntries.length, onOpen: () => setHandViewerOpen(true) } : undefined}
         pool={portrait && !compactPod && (effectiveControlled || oppFloating) ? <ResourceBar player={player} side={statusSide} poolOnly /> : undefined}
       />
+      {!statusOnly && !isPlayerOut(player) && (!effectiveControlled || !compactPod) && (
+        <SeatPhaseStopBar player={player} compact={compactPod} isTurn={isTurn} />
+      )}
       {seatFocus && (
         <button
           type="button"

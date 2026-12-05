@@ -316,6 +316,9 @@ function handleEvent(method: string, objectId: string | null, data: unknown, mes
       handleGameAsk(method, data, objectId, s)
       break
     }
+    case 'GAME_CHOOSE_CHOICE': {
+      break
+    }
     case 'USER_REQUEST_DIALOG': {
       handleUserRequestDialog(data, objectId, s)
       break

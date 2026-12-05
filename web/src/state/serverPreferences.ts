@@ -1,14 +1,22 @@
 import * as cmds from '../net/commands'
 import type { ServerPreferences } from '../net/commands'
 import { serverPhaseStops } from '../game/phaseStops'
+import { computeDynamicPhaseStops } from '../game/seatPhaseStops'
 import { buildAppearanceToken } from '../appearance/appearanceToken'
 import { getState } from './state'
 import type { AppState } from './state'
 
-/** The `UserData` preferences the server's HumanPlayer runs on, taken from Settings (SET-11). */
-export function serverPreferences(settings: AppState['settings']): ServerPreferences {
+/** The `UserData` preferences the server's HumanPlayer runs on, taken from Settings and active seat stops (SET-11). */
+export function serverPreferences(
+  settings: AppState['settings'],
+  game: AppState['game'] = getState().game,
+  seatPhaseStops: AppState['seatPhaseStops'] = getState().seatPhaseStops,
+): ServerPreferences {
+  const effectiveStops = settings.smartStops
+    ? settings.phaseStops
+    : computeDynamicPhaseStops(game, seatPhaseStops, settings.phaseStops)
   return {
-    phases: serverPhaseStops(settings.smartStops, settings.phaseStops),
+    phases: serverPhaseStops(settings.smartStops, effectiveStops),
     confirmEmptyManaPool: settings.manaPayment.confirmEmptyPool,
     // The same object carries what the table is told about this player's own look (APR-6).
     appearance: buildAppearanceToken({ sleeveId: settings.sleeveId }),
@@ -20,6 +28,10 @@ export function serverPreferences(settings: AppState['settings']): ServerPrefere
  * update (`UserData.update`), so a call with only the stops reset "confirm empty mana pool"
  * and a call with only that flag reset the stops to the engine defaults.
  */
-export function pushServerPreferences(settings: AppState['settings'] = getState().settings): void {
-  void Promise.resolve(cmds.updatePreferences(serverPreferences(settings))).catch(() => {})
+export function pushServerPreferences(
+  settings: AppState['settings'] = getState().settings,
+  game: AppState['game'] = getState().game,
+  seatPhaseStops: AppState['seatPhaseStops'] = getState().seatPhaseStops,
+): void {
+  void Promise.resolve(cmds.updatePreferences(serverPreferences(settings, game, seatPhaseStops))).catch(() => {})
 }

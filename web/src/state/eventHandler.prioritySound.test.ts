@@ -57,7 +57,7 @@ function feedPriorityWindow(myPriorityBefore: boolean, mode: PrioritySoundMode) 
 describe('priority cue wiring (issue #12)', () => {
   beforeEach(() => {
     play.mockClear()
-    setState({ phase: 'game', gameId: 'g-ps', feedback: null, events: [] })
+    setState({ phase: 'game', gameId: 'g-ps', feedback: null, events: [], seatPhaseStops: {} })
   })
 
   it('the window that gives me priority arrives as GAME_SELECT, not as a plain update', () => {
@@ -117,7 +117,7 @@ describe('SET-14 · the on-stop priority cue', () => {
   beforeEach(() => {
     play.mockClear()
     vi.mocked(cmds.sendPlayerBoolean).mockClear()
-    setState({ phase: 'game', gameId: 'g-ps', feedback: null, combat: null, rollbackVote: null, events: [] })
+    setState({ phase: 'game', gameId: 'g-ps', feedback: null, combat: null, rollbackVote: null, events: [], seatPhaseStops: {} })
   })
 
   it('SET-14: a window the client passes by itself never sounds', () => {

@@ -71,14 +71,14 @@ describe('asientos de jugadores eliminados', () => {
     })
 
     it('si los dos rivales de una fila caen, la fila entera se pliega', () => {
-      const { container } = render(<PodBoard game={table({ p2: { hasLeft: true, life: 0 }, p3: { hasLeft: true, life: 0 } })} />)
+      const { container } = render(<PodBoard game={table({ p4: { hasLeft: true, life: 0 }, p3: { hasLeft: true, life: 0 } })} />)
       expect(container.querySelector('.pod-row--top')?.classList.contains('pod-row--out')).toBe(true)
       expect(container.querySelector('.pod-row--bottom')?.classList.contains('pod-row--out')).toBe(false)
       expect(container.querySelectorAll('.pod-row--top [data-testid="defeated-seat"]').length).toBe(2)
     })
 
     it('con el rival de abajo a la derecha derrotado la barra de mano cede su hueco', () => {
-      const { container } = render(<PodBoard game={table({ p4: { hasLeft: true, life: 0 } })} />)
+      const { container } = render(<PodBoard game={table({ p2: { hasLeft: true, life: 0 } })} />)
       expect(container.querySelector('.pod-board')?.classList.contains('pod-board--br-out')).toBe(true)
       expect(container.querySelector('.pod-row--bottom')?.classList.contains('pod-row--out')).toBe(false)
     })

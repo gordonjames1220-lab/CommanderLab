@@ -8,6 +8,7 @@ import { isPlayerOut, useSeatStates, useSwitchedHand, type BoardProps } from './
 import { EMPTY_TARGET_ZONES } from './targetZones'
 import DefeatedSeat from './DefeatedSeat'
 import { opponentRevealedCards } from './revealedCards'
+import { turnOrderSeats } from './TurnOrderRing'
 import { useTranslation } from '../i18n'
 import './TwoHeadedBoard.css'
 
@@ -68,6 +69,17 @@ function resolvePriorityPlayerId(game: GameView | null): string | null {
   return null
 }
 
+export function podQuadrantOrder(
+  players: readonly PlayerView[] | undefined,
+): [PlayerView | undefined, PlayerView | undefined, PlayerView | undefined, PlayerView | undefined] {
+  const ordered = turnOrderSeats(players ? [...players] : undefined)
+  if (ordered.length === 0) return [undefined, undefined, undefined, undefined]
+  const meIdx = ordered.findIndex((p) => p.controlled)
+  const rotated = meIdx >= 0 ? [...ordered.slice(meIdx), ...ordered.slice(0, meIdx)] : ordered
+  // Clockwise starting at Bottom-Left: BL (me) -> TL (next) -> TR (2nd) -> BR (acts right before me)
+  return [rotated[1], rotated[2], rotated[0], rotated[3]]
+}
+
 export default function TwoHeadedBoard({
   game,
   targetIds = [],
@@ -88,7 +100,7 @@ export default function TwoHeadedBoard({
   onPlayCrossZone,
 }: BoardProps) {
   const { t } = useTranslation()
-  const { me, opps, isSpectator } = useBoardPlayers(game, true)
+  const { allPlayers, me, isSpectator } = useBoardPlayers(game, true)
   const switchedHand = useSwitchedHand(game)
   const { seatState, toggleSeat } = useSeatStates()
   const presenter = useBoardPresenter({
@@ -117,23 +129,17 @@ export default function TwoHeadedBoard({
   const priorityPlayerId = useDebouncedPriorityPlayerId(rawPriorityPlayerId, humanPlayerIds)
 
   /**
-   * Pod layout — always a 2×2 grid:
+   * Pod layout — always a 2×2 grid ordered clockwise in true XMage turn order:
    *
-   * [topLeft]  [topRight]
-   * [botLeft]  [botRight]
+   * [topLeft (next)]  [topRight (2nd)]
+   * [botLeft (me)]    [botRight (acts right before me)]
    *
-   * For a player: botLeft = me, rest = opponents (sorted by index).
-   * For a spectator: all 4 cells are opponents in order.
-   *
-   * With fewer than 4 players some cells are undefined → rendered as empty.
+   * With 3 players botRight is undefined (collapsed) while preserving clockwise order.
    */
-  const [topLeft, topRight, botLeft, botRight] = useMemo((): (PlayerView | undefined)[] => {
-    if (isSpectator) {
-      return [opps[0], opps[1], opps[2], opps[3]]
-    }
-    // Player layout: top row = first 2 opponents, bottom-left = me, bottom-right = 3rd opponent
-    return [opps[0], opps[1], me, opps[2]]
-  }, [isSpectator, me, opps])
+  const [topLeft, topRight, botLeft, botRight] = useMemo(
+    () => podQuadrantOrder(allPlayers),
+    [allPlayers],
+  )
 
   const seatCellClass = (player: PlayerView | undefined) => {
     const state = seatState(player)

@@ -3,6 +3,7 @@ import { handleMessage } from '../eventHandler'
 import * as cmds from '../../net/commands'
 import { getState, setState } from '../state'
 import { clearActiveGame, loadActiveGame } from '../persistence'
+import { cycleSeatPhaseStop, reset as resetStore } from '../store'
 import { emptyCombat } from '../gameUtils'
 import { makeGameView, makePlayer } from '../../__fixtures__/gameViews'
 import { startCardFlight, getActiveFlights, clearFlights } from '../../board/flightManager'
@@ -398,5 +399,67 @@ describe('game log filtering and default mana mode sync', () => {
       data: { gameView: readableGameView() },
     } as never)
     expect(cmds.updatePreferences).toHaveBeenCalledWith(expect.objectContaining({ phases: expectedPhases }))
+  })
+
+  it('dynamically syncs look-ahead Upkeep stops across clockwise active players and auto-clears one-shot stops', () => {
+    resetStore()
+    setState({ phase: 'game', gameId: 'g-dyn', game: null })
+    // Server list [p-me, p-a, p-b] -> true clockwise XMage turn order: p-b -> p-a -> p-me
+    const podPlayers = (activeId: string) => [
+      makePlayer({ playerId: 'p-me', name: 'Me', controlled: true, isHuman: true, isActive: activeId === 'p-me' }),
+      makePlayer({ playerId: 'p-a', name: 'OppA', isActive: activeId === 'p-a' }),
+      makePlayer({ playerId: 'p-b', name: 'OppB', isActive: activeId === 'p-b' }),
+    ]
+
+    handleMessage({
+      type: 'event',
+      method: 'GAME_INIT',
+      messageId: 1,
+      objectId: 'g-dyn',
+      data: { gameView: makeGameView({ turn: 1, activePlayerId: 'p-b', step: 'PRECOMBAT_MAIN', players: podPlayers('p-b') }) },
+    } as never)
+
+    expect(getState().seatPhaseStops['p-me'].main1).toBe('locked')
+    expect(getState().seatPhaseStops['p-me'].main2).toBe('locked')
+    expect(getState().seatPhaseStops['p-a'].endStep).toBe('locked')
+    expect(getState().seatPhaseStops['p-b'].endStep).toBe('locked')
+
+    // Click OppA UP -> 'once' while OppB is past Draw (PRECOMBAT_MAIN): immediately pre-arms opponentTurn.upkeep for clockwise next OppA
+    vi.mocked(cmds.updatePreferences).mockClear()
+    cycleSeatPhaseStop('p-a', 'upkeep')
+    expect(getState().seatPhaseStops['p-a'].upkeep).toBe('once')
+    expect(cmds.updatePreferences).toHaveBeenCalledWith(expect.objectContaining({
+      phases: expect.objectContaining({
+        opponentTurn: expect.objectContaining({ upkeep: true, endStep: true }),
+      }),
+    }))
+
+    // Turn reaches OppA's UPKEEP: 'once' stays armed while in UPKEEP and active-player change syncs updatePreferences
+    vi.mocked(cmds.updatePreferences).mockClear()
+    handleMessage({
+      type: 'event',
+      method: 'GAME_UPDATE',
+      messageId: 2,
+      objectId: 'g-dyn',
+      data: { gameView: makeGameView({ turn: 2, activePlayerId: 'p-a', step: 'UPKEEP', players: podPlayers('p-a') }) },
+    } as never)
+    expect(getState().seatPhaseStops['p-a'].upkeep).toBe('once')
+    expect(cmds.updatePreferences).toHaveBeenCalledTimes(1)
+
+    // OppA UPKEEP -> DRAW: auto-clears OppA's 'once' UPKEEP and pushes updated preferences
+    vi.mocked(cmds.updatePreferences).mockClear()
+    handleMessage({
+      type: 'event',
+      method: 'GAME_UPDATE',
+      messageId: 3,
+      objectId: 'g-dyn',
+      data: { gameView: makeGameView({ turn: 2, activePlayerId: 'p-a', step: 'DRAW', players: podPlayers('p-a') }) },
+    } as never)
+    expect(getState().seatPhaseStops['p-a'].upkeep).toBe('off')
+    expect(cmds.updatePreferences).toHaveBeenCalledWith(expect.objectContaining({
+      phases: expect.objectContaining({
+        opponentTurn: expect.objectContaining({ upkeep: false, endStep: true }),
+      }),
+    }))
   })
 })
