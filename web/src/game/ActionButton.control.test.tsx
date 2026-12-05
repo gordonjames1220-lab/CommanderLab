@@ -4,6 +4,8 @@ import { cleanup, render } from '@testing-library/react'
 import ActionButton from './ActionButton'
 import { makeGameView, makePlayer } from '../__fixtures__/gameViews'
 import { setLanguage } from '../i18n'
+import { reset, setState } from '../state/store'
+import { initSeatPhaseStops, toggleSeatStopInMap } from './seatPhaseStops'
 import type { FeedbackPrompt } from './feedback'
 
 const SIM_NAME = 'sim-000040'
@@ -28,6 +30,7 @@ function renderButton(game: ReturnType<typeof makeGameView>, canPass: boolean) {
 
 describe('ActionButton con prioridad controlada', () => {
   beforeEach(() => {
+    reset()
     setLanguage('en')
   })
   afterEach(() => {
@@ -114,5 +117,42 @@ describe('ActionButton con prioridad controlada', () => {
     )
     expect(getByRole('button', { name: /Pass Priority/ })).not.toBeNull()
     expect(queryByTestId('pass-split-toggle')).toBeNull()
+  })
+
+  it('shows clear pass target status and tooltip reflecting once/locked seat stops and active skips', () => {
+    const players = [alice(true), sim(false)]
+    let seatStops = initSeatPhaseStops(players)
+    seatStops = toggleSeatStopInMap(seatStops, players[0], 'beginCombat') // Alice BC once
+    setState({ seatPhaseStops: seatStops })
+
+    const game = makeGameView({
+      players: [
+        makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: true, hasPriority: true }),
+        makePlayer({ playerId: 'p2', name: SIM_NAME }),
+      ],
+      activePlayerId: 'p1',
+      step: 'PRECOMBAT_MAIN',
+    })
+
+    const { getByTestId, getByRole, rerender } = render(
+      <ActionButton game={game} feedback={null} gameId="g-1" canPass onPass={vi.fn()} onSkip={vi.fn()} />,
+    )
+    expect(getByTestId('action-pass-target').textContent).toBe('Next: Alice BC (once)')
+    expect(getByRole('button', { name: /Pass Priority/ }).getAttribute('title')).toContain('Alice BC (once)')
+
+    // Active skip shows interception target when an earlier stop is armed
+    const skippingGame = makeGameView({
+      players: [
+        makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: true, hasPriority: true, passedTurn: true }),
+        makePlayer({ playerId: 'p2', name: SIM_NAME }),
+      ],
+      activePlayerId: 'p1',
+      step: 'PRECOMBAT_MAIN',
+    })
+    rerender(
+      <ActionButton game={skippingGame} feedback={null} gameId="g-1" canPass onPass={vi.fn()} onSkip={vi.fn()} />,
+    )
+    expect(getByTestId('action-pass-target').textContent).toBe('Stops at Alice BC (once)')
+    expect(getByRole('button', { name: /Pass Priority/ }).getAttribute('title')).toContain('will stop at Alice BC (once)')
   })
 })

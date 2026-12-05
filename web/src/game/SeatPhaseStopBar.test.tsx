@@ -10,6 +10,7 @@ import * as cmds from '../net/commands'
 vi.mock('../net/commands', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../net/commands')>()),
   updatePreferences: vi.fn().mockResolvedValue({ ok: true }),
+  sendPlayerAction: vi.fn().mockResolvedValue({ ok: true }),
 }))
 
 describe('SeatPhaseStopBar', () => {
@@ -84,6 +85,34 @@ describe('SeatPhaseStopBar', () => {
     fireEvent.doubleClick(drawBtn)
     expect(drawBtn.getAttribute('data-stop-state')).toBe('locked')
     expect(drawBtn.className).toContain('seat-stop-btn--locked')
+    expect(drawBtn.getAttribute('title')).toContain('Locked stop')
+  })
+
+  it('distinguishes self once/locked classes and cancels conflicting active mass-pass when arming a stop', () => {
+    const me = makePlayer({ playerId: 'p-me', name: 'Alice', controlled: true, passedAllTurns: true })
+    const opp = makePlayer({ playerId: 'p-opp', name: 'Bob', controlled: false, isActive: true })
+    setState({
+      phase: 'game',
+      gameId: 'g-seat-skip',
+      game: makeGameView({ activePlayerId: 'p-opp', step: 'PRECOMBAT_MAIN', players: [me, opp] }),
+    })
+
+    const meView = render(<SeatPhaseStopBar player={me} compact />)
+    const meUpkeep = meView.getByTestId('seat-stop-p-me-upkeep')
+    expect(meUpkeep.className).toContain('is-self')
+    expect(meUpkeep.className).toContain('seat-stop-btn--off')
+    expect(meUpkeep.getAttribute('title')).toContain('Off')
+
+    fireEvent.click(meUpkeep)
+    expect(meUpkeep.className).toContain('seat-stop-btn--once')
+    expect(meUpkeep.className).toContain('is-self')
+    expect(meUpkeep.getAttribute('title')).toContain('Stop once')
+    meView.unmount()
+
+    // While F9 (passedAllTurns) is active on Bob's M1, arming Bob BC='once' cancels the active skip immediately
+    const oppView = render(<SeatPhaseStopBar player={opp} compact />)
+    fireEvent.click(oppView.getByTestId('seat-stop-p-opp-beginCombat'))
+    expect(cmds.sendPlayerAction).toHaveBeenCalledWith('PASS_PRIORITY_CANCEL_ALL_ACTIONS', 'g-seat-skip')
   })
 
   it('keeps static styling with zero animations or transitions for html.fx-off compliance', () => {

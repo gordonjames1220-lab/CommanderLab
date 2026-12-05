@@ -27,8 +27,10 @@ import {
   ensureSeatPhaseStops,
   initSeatPhaseStops,
   resolveActivePlayerId,
+  resolveActiveSkipOnUpdate,
   samePhaseStops,
 } from '../../game/seatPhaseStops'
+import { activeSkipOf } from '../../game/skips'
 
 interface GameMeta {
   gameId: string
@@ -177,6 +179,26 @@ export function handleGameUpdate(method: string, objectId: string | null, data: 
         const nextStops = computeDynamicPhaseStops(embeddedGame, nextSeatStops, fresh.settings.phaseStops)
         if (!s.game || activeChanged || !samePhaseStops(prevStops, nextStops)) {
           pushServerPreferences(fresh.settings, embeddedGame, nextSeatStops)
+        }
+      }
+      if (objectId && hasControlled) {
+        const me = embeddedGame.players?.find((p) => p.controlled)
+        const activeSkip = activeSkipOf(me)
+        if (activeSkip) {
+          const stepOrTurnChanged = !s.game
+            || s.game.step !== embeddedGame.step
+            || resolveActivePlayerId(s.game) !== resolveActivePlayerId(embeddedGame)
+          if (stepOrTurnChanged) {
+            const replacement = resolveActiveSkipOnUpdate(
+              embeddedGame,
+              nextSeatStops,
+              fresh.settings.phaseStops,
+              activeSkip.key,
+            )
+            if (replacement && replacement !== activeSkip.action) {
+              void Promise.resolve(cmds.sendPlayerAction(replacement, objectId)).catch(() => {})
+            }
+          }
         }
       }
     }

@@ -51,7 +51,7 @@
   color: var(--fg-hi);
 }
 
-/* Once (1st click): hollow / ring cyan */
+/* Once (1st click): hollow / ring cyan (opponents) or gold (self) */
 .seat-stop-btn--once {
   background: var(--brand-soft);
   border: 2px solid var(--brand-fg);
@@ -59,8 +59,19 @@
   color: var(--brand-fg);
 }
 
+.seat-stop-btn--once.is-self {
+  background: var(--gold-soft);
+  border: 2px solid var(--gold-300);
+  box-shadow: inset 0 0 0 1px rgb(var(--gold-rgb) / 0.35);
+  color: var(--gold-300);
+}
+
 .seat-stop-btn--once:hover {
   background: rgb(var(--brand-rgb) / 0.24);
+}
+
+.seat-stop-btn--once.is-self:hover {
+  background: rgb(var(--gold-rgb) / 0.24);
 }
 
 /* Locked (2nd click / double-click): solid filled cyan (opponents) or gold (self) */

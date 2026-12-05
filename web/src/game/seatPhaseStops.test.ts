@@ -6,9 +6,15 @@ import {
   advanceSeatPhaseStops,
   computeDynamicPhaseStops,
   cycleSeatStopState,
+  describePassTarget,
+  describeSkipTarget,
+  findNextArmedSeatStop,
   initSeatPhaseStops,
+  resolveActiveSkipOnUpdate,
+  resolveSkipForSeatStops,
   toggleSeatStopInMap,
 } from './seatPhaseStops'
+import { CANCEL_SKIP_ACTION, SKIPS } from './skips'
 
 const players4p = () => [
   makePlayer({ playerId: 'p-me', name: 'Me', controlled: true, isActive: true }),
@@ -154,5 +160,70 @@ describe('seatPhaseStops', () => {
     const meMain2 = makeGameView({ turn: 6, activePlayerId: 'p-me', step: 'POSTCOMBAT_MAIN', players })
     const armOpp3 = computeDynamicPhaseStops(meMain2, seats, DEFAULT_PHASE_STOPS)
     expect(armOpp3.opponentTurn.upkeep).toBe(true)
+  })
+
+  it('finds next armed stop in clockwise XMage order and honors once/custom stops during mass-pass', () => {
+    // Server list [Me, Opp1, Opp2, Opp3] -> clockwise order: Me -> Opp3 -> Opp2 -> Opp1
+    const players = players4p()
+    let seats = initSeatPhaseStops(players)
+    const meM1 = makeGameView({ turn: 1, activePlayerId: 'p-me', step: 'PRECOMBAT_MAIN', players })
+
+    // Default next stop after Me M1 is Me M2 (locked)
+    expect(findNextArmedSeatStop(meM1, seats, DEFAULT_PHASE_STOPS)).toMatchObject({
+      playerId: 'p-me',
+      stepKey: 'main2',
+      state: 'locked',
+      turnsAhead: 0,
+    })
+
+    // Default F4/F9 pass past routine default locked stops (Me M2, Opp ET)
+    expect(resolveSkipForSeatStops('PASS_PRIORITY_UNTIL_NEXT_TURN', meM1, seats, DEFAULT_PHASE_STOPS).actionToSend)
+      .toBe('PASS_PRIORITY_UNTIL_NEXT_TURN')
+    expect(resolveSkipForSeatStops('PASS_PRIORITY_UNTIL_MY_NEXT_TURN', meM1, seats, DEFAULT_PHASE_STOPS).actionToSend)
+      .toBe('PASS_PRIORITY_UNTIL_MY_NEXT_TURN')
+
+    // Arm Opp3 (next clockwise after Me) UP='once': F9 downgrades to F4 so XMage stops at Opp3 UP
+    seats = toggleSeatStopInMap(seats, players[3], 'upkeep') // Opp3 UP once
+    const f9WithOpp3Up = resolveSkipForSeatStops('PASS_PRIORITY_UNTIL_MY_NEXT_TURN', meM1, seats, DEFAULT_PHASE_STOPS)
+    expect(f9WithOpp3Up.actionToSend).toBe('PASS_PRIORITY_UNTIL_NEXT_TURN')
+    expect(f9WithOpp3Up.interceptedBy).toMatchObject({ playerId: 'p-opp3', stepKey: 'upkeep', state: 'once' })
+
+    // Arm Me BC='once': F5/F4/F9 downgrade to PASS_ONE so current turn stops at Me BC
+    seats = toggleSeatStopInMap(seats, players[0], 'beginCombat') // Me BC once
+    const f5WithMeBc = resolveSkipForSeatStops('PASS_PRIORITY_UNTIL_TURN_END_STEP', meM1, seats, DEFAULT_PHASE_STOPS)
+    expect(f5WithMeBc.actionToSend).toBe('PASS_ONE')
+    expect(f5WithMeBc.interceptedBy).toMatchObject({ playerId: 'p-me', stepKey: 'beginCombat', state: 'once' })
+
+    // Clear Me BC; lock Me ET (non-default locked): F4 downgrades to F5 (stop at Me ET)
+    seats = toggleSeatStopInMap(seats, players[0], 'beginCombat') // locked
+    seats = toggleSeatStopInMap(seats, players[0], 'beginCombat') // off
+    seats = toggleSeatStopInMap(seats, players[0], 'endStep', DEFAULT_PHASE_STOPS, true) // Me ET locked
+    const f4WithMeEt = resolveSkipForSeatStops('PASS_PRIORITY_UNTIL_NEXT_TURN', meM1, seats, DEFAULT_PHASE_STOPS)
+    expect(f4WithMeEt.actionToSend).toBe('PASS_PRIORITY_UNTIL_TURN_END_STEP')
+    expect(f4WithMeEt.interceptedBy).toMatchObject({ playerId: 'p-me', stepKey: 'endStep', state: 'locked' })
+  })
+
+  it('cancels or downgrades active server skips on GAME_UPDATE and describes pass/skip targets clearly', () => {
+    const players = players4p()
+    let seats = initSeatPhaseStops(players)
+    seats = toggleSeatStopInMap(seats, players[3], 'upkeep') // Opp3 UP once
+
+    // During Me M1 (past Draw) with F9 active, Opp3 UP once downgrades multi-turn skip to F4
+    const meM1 = makeGameView({ turn: 1, activePlayerId: 'p-me', step: 'PRECOMBAT_MAIN', players })
+    expect(resolveActiveSkipOnUpdate(meM1, seats, DEFAULT_PHASE_STOPS, 'myTurn')).toBe('PASS_PRIORITY_UNTIL_NEXT_TURN')
+
+    // Once inside Opp3 UPKEEP with a skip active, cancels immediately
+    const opp3Up = makeGameView({ turn: 2, activePlayerId: 'p-opp3', step: 'UPKEEP', players })
+    expect(resolveActiveSkipOnUpdate(opp3Up, seats, DEFAULT_PHASE_STOPS, 'myTurn')).toBe(CANCEL_SKIP_ACTION)
+
+    // Pass target summary & skip target tooltip reflect once/locked stops
+    const passSummary = describePassTarget(meM1, seats, DEFAULT_PHASE_STOPS, null)
+    expect(passSummary.targetLabel).toBe('Next: Me M2 (locked)')
+    expect(passSummary.tooltip).toContain('Me M2 (locked)')
+
+    const f9 = SKIPS.find((s) => s.key === 'myTurn')!
+    const f9Desc = describeSkipTarget(f9, meM1, seats, DEFAULT_PHASE_STOPS)
+    expect(f9Desc.targetText).toBe('Stops: Opp3 UP (once)')
+    expect(f9Desc.tooltip).toContain('Opp3 UP (once)')
   })
 })

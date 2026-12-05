@@ -6,7 +6,8 @@ import Checkbox from '../ui/Checkbox'
 import { useSettings, setSetting, useStore } from '../state/store'
 import type { GameView } from '../net/types'
 import { useTranslation } from '../i18n'
-import { SKIPS, CANCEL_SKIP_ACTION, CANCEL_SKIP_SHORTCUT, activeSkipOf } from './skips'
+import { CANCEL_SKIP_ACTION, CANCEL_SKIP_SHORTCUT, SKIPS, activeSkipOf } from './skips'
+import { describeSkipTarget } from './seatPhaseStops'
 import './PassMenu.css'
 
 interface PassMenuProps {
@@ -19,6 +20,7 @@ export default function PassMenu({ game, onSkip, focusFirst = false }: PassMenuP
   const { t } = useTranslation()
   const settings = useSettings()
   const gameId = useStore((s) => s.gameId)
+  const seatPhaseStops = useStore((s) => s.seatPhaseStops)
   const me = game?.players?.find((p) => p.controlled)
   const activeSkip = activeSkipOf(me)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -27,20 +29,33 @@ export default function PassMenu({ game, onSkip, focusFirst = false }: PassMenuP
   return (
     <div ref={panelRef} className="ui-popover ui-menu-panel pass-menu" role="menu" data-testid="pass-menu" onKeyDown={(e) => menuKeyDown(e, panelRef.current)}>
       <div className="pass-menu-section-label">{t('game', 'pass_options')}</div>
-      {SKIPS.map((skip) => (
-        <MenuItem
-          key={skip.key}
-          role="menuitem"
-          selected={activeSkip?.key === skip.key}
-          className="pass-menu-item"
-          data-testid={`skip-${skip.key}`}
-          title={`${t('game', skip.labelKey)} (${skip.shortcut})`}
-          onClick={() => onSkip(skip.action)}
-        >
-          <span className="pass-menu-item-label">{t('game', skip.labelKey)}</span>
-          <kbd className="pass-menu-key">{skip.shortcut}</kbd>
-        </MenuItem>
-      ))}
+      {SKIPS.map((skip) => {
+        const info = describeSkipTarget(skip, game, seatPhaseStops, settings.phaseStops)
+        return (
+          <MenuItem
+            key={skip.key}
+            role="menuitem"
+            selected={activeSkip?.key === skip.key}
+            className="pass-menu-item"
+            data-testid={`skip-${skip.key}`}
+            title={`${t('game', skip.labelKey)} (${info.tooltip})`}
+            onClick={() => onSkip(skip.action)}
+          >
+            <span className="pass-menu-item-label">
+              {t('game', skip.labelKey)}
+              {info.targetText && (
+                <span
+                  className={`pass-menu-target${info.resolution.interceptedBy ? ' is-intercepted' : ''}`}
+                  data-testid={`pass-target-${skip.key}`}
+                >
+                  {info.targetText}
+                </span>
+              )}
+            </span>
+            <kbd className="pass-menu-key">{skip.shortcut}</kbd>
+          </MenuItem>
+        )
+      })}
       {activeSkip && (
         <MenuItem
           role="menuitem"

@@ -139,6 +139,22 @@
   margin-top: var(--sp-0h);
 }
 
+.action-btn-pass-target {
+  font-size: var(--fs-3xs);
+  font-weight: 700;
+  color: var(--fg-hi);
+  margin-top: var(--sp-0h);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: none;
+  transition: none;
+}
+
+.action-btn-pass-target.is-once {
+  color: var(--brand-fg);
+}
+
 .action-btn-shortcut {
   font-size: var(--fs-3xs);
   font-weight: 600;

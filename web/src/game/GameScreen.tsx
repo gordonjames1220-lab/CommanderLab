@@ -14,7 +14,8 @@ import RewindBar from './RewindBar'
 import MobileSpectator from './MobileSpectator'
 import { useNarrowScreen } from './useNarrowScreen'
 import { useRewind, viewedSnapshot } from './rewind'
-import { isRollbackVoteBlocking, maybeAutoPass, setStoreError, useGame, useSettings, useStore } from '../state/store'
+import { getState, isRollbackVoteBlocking, maybeAutoPass, setStoreError, useGame, useSettings, useStore } from '../state/store'
+import { resolveSkipForSeatStops } from './seatPhaseStops'
 import FeedbackDialog from './FeedbackDialog'
 import UserRequestDialog from './UserRequestDialog'
 import RollbackDialog from './RollbackDialog'
@@ -78,7 +79,7 @@ import { useTranslation } from '../i18n'
 import { soundManager } from '../audio/soundManager'
 import { isUnlimitedTime } from '../utils/timer'
 import { inverseZoom } from '../appearance/zoom'
-import { CANCEL_SKIP_ACTION, CANCEL_SKIP_SHORTCUT, skipForShortcut } from './skips'
+import { CANCEL_SKIP_ACTION, CANCEL_SKIP_SHORTCUT, activeSkipOf, skipForShortcut } from './skips'
 import { isControllingPriority } from '../state/control'
 import { perfMark } from '../system/perfProbe'
 import { useTargetPick } from './useTargetPick'
@@ -318,16 +319,27 @@ export default function GameScreen() {
   // Sin F6: el propio desktop lo tiene desactivado ("Skip action don't used").
   const sendSkip = useCallback(async (action: string) => {
     if (!gameId || busy) return
-    perfMark('click', 'skip', undefined, { action })
+    const curState = getState()
+    const { actionToSend } = action === CANCEL_SKIP_ACTION
+      ? { actionToSend: action }
+      : resolveSkipForSeatStops(action, curState.game, curState.seatPhaseStops, curState.settings.phaseStops)
+    perfMark('click', 'skip', undefined, { action: actionToSend })
     setBusy(true)
-    perfMark('ack', 'skip', undefined, { action })
+    perfMark('ack', 'skip', undefined, { action: actionToSend })
     try {
-      const result = await cmds.sendPlayerAction(action, gameId)
+      const meNow = curState.game?.players?.find((p) => p.controlled)
+      const result = actionToSend === 'PASS_ONE'
+        ? (canPass
+          ? await cmds.sendPlayerBoolean(false, gameId)
+          : (activeSkipOf(meNow)
+            ? await cmds.sendPlayerAction(CANCEL_SKIP_ACTION, gameId)
+            : { ok: true as const }))
+        : await cmds.sendPlayerAction(actionToSend, gameId)
       if (!result.ok) setStoreError(result.error ?? t('errors', 'send_failed'))
     } finally {
       setBusy(false)
     }
-  }, [gameId, busy, t])
+  }, [gameId, busy, canPass, t])
 
   useEffect(() => {
     const handleSkipKeys = (e: KeyboardEvent) => {

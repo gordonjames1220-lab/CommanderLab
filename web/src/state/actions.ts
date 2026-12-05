@@ -10,9 +10,12 @@ import { pushServerPreferences } from './serverPreferences'
 import { decideStop } from '../game/stopPolicy'
 import {
   applySettingsToSeatPhaseStops,
+  isSeatStopArmed,
+  resolveSkipForSeatStops,
   toggleSeatStopInMap,
   type SeatStepKey,
 } from '../game/seatPhaseStops'
+import { CANCEL_SKIP_ACTION, activeSkipOf } from '../game/skips'
 import { manaPaymentActions } from '../game/manaPayment'
 import { serverAutoAnswerActions } from '../game/autoAnswers'
 import { gameplayPreset, PRESET_OWNED_KEYS, type GameplayPresetId } from '../settings/gameplayPresets'
@@ -540,6 +543,18 @@ function updateSeatPhaseStop(
   setState({ seatPhaseStops: nextSeatStops })
   if (s.gameId && (s.game?.players ?? []).some((p) => p.controlled)) {
     pushServerPreferences(s.settings, s.game, nextSeatStops)
+    const me = s.game?.players?.find((p) => p.controlled)
+    const activeSkip = activeSkipOf(me)
+    const nextState = nextSeatStops[playerId]?.[stepKey]
+    if (activeSkip && isSeatStopArmed(nextState)) {
+      const res = resolveSkipForSeatStops(activeSkip.action, s.game, nextSeatStops, s.settings.phaseStops)
+      if (res.interceptedBy) {
+        const replacement = res.actionToSend === 'PASS_ONE' ? CANCEL_SKIP_ACTION : res.actionToSend
+        if (replacement !== activeSkip.action) {
+          void Promise.resolve(cmds.sendPlayerAction(replacement, s.gameId)).catch(() => {})
+        }
+      }
+    }
   }
 }
 

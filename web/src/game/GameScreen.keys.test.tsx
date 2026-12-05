@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as cmds from '../net/commands'
 import GameScreen from './GameScreen'
 import { initialState, setState } from '../state/state'
-import { playerGameView } from '../__fixtures__/gameViews'
+import { makePlayer, playerGameView } from '../__fixtures__/gameViews'
+import { initSeatPhaseStops, toggleSeatStopInMap } from './seatPhaseStops'
 
 vi.mock('../net/commands', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../net/commands')>()),
@@ -67,5 +68,27 @@ describe('GameScreen held keys', () => {
     expect(cmds.sendPlayerAction).toHaveBeenCalledWith('PASS_PRIORITY_UNTIL_NEXT_TURN', 'game-1')
     await act(async () => { press('F4', 'F4', true) })
     expect(cmds.sendPlayerAction).toHaveBeenCalledTimes(1)
+  })
+
+  it('honors armed per-seat once stops when pressing mass-pass hotkeys (F9/F5)', async () => {
+    const me = makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: true, hasPriority: true })
+    const bob = makePlayer({ playerId: 'p2', name: 'Bob' })
+    let seats = initSeatPhaseStops([me, bob])
+    seats = toggleSeatStopInMap(seats, bob, 'upkeep') // Bob UP once
+    setState({
+      game: { ...playerGameView, activePlayerId: 'p1', step: 'PRECOMBAT_MAIN', players: [me, bob] },
+      seatPhaseStops: seats,
+    } as never)
+
+    render(<GameScreen />)
+    // F9 ("myTurn") downgrades to PASS_PRIORITY_UNTIL_NEXT_TURN so Bob's once UP is not skipped
+    await act(async () => { press('F9', 'F9', false) })
+    expect(cmds.sendPlayerAction).toHaveBeenCalledWith('PASS_PRIORITY_UNTIL_NEXT_TURN', 'game-1')
+
+    // Arming Alice BC once and pressing F5 ("endStep") uses PASS_ONE so Alice stops at BC
+    seats = toggleSeatStopInMap(seats, me, 'beginCombat')
+    setState({ seatPhaseStops: seats } as never)
+    await act(async () => { press('F5', 'F5', false) })
+    expect(cmds.sendPlayerBoolean).toHaveBeenCalledWith(false, 'game-1')
   })
 })

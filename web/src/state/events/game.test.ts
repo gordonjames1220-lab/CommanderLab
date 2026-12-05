@@ -462,4 +462,47 @@ describe('game log filtering and default mana mode sync', () => {
       }),
     }))
   })
+
+  it('cancels or downgrades active mass-pass on GAME_UPDATE to honor armed per-seat once stops', () => {
+    resetStore()
+    setState({ phase: 'game', gameId: 'g-skip-sync', game: null })
+    const players = (activeId: string, passedAllTurns = true) => [
+      makePlayer({ playerId: 'p-me', name: 'Me', controlled: true, isHuman: true, isActive: activeId === 'p-me', passedAllTurns }),
+      makePlayer({ playerId: 'p-a', name: 'OppA', isActive: activeId === 'p-a' }),
+      makePlayer({ playerId: 'p-b', name: 'OppB', isActive: activeId === 'p-b' }),
+    ]
+
+    handleMessage({
+      type: 'event',
+      method: 'GAME_INIT',
+      messageId: 1,
+      objectId: 'g-skip-sync',
+      data: { gameView: makeGameView({ turn: 1, activePlayerId: 'p-b', step: 'DRAW', players: players('p-b') }) },
+    } as never)
+
+    // Arm OppA (clockwise next after OppB) UP='once'
+    cycleSeatPhaseStop('p-a', 'upkeep')
+    vi.mocked(cmds.sendPlayerAction).mockClear()
+
+    // OppB passes Draw -> PRECOMBAT_MAIN while F9 (passedAllTurns) is active: downgrades to PASS_PRIORITY_UNTIL_NEXT_TURN
+    handleMessage({
+      type: 'event',
+      method: 'GAME_UPDATE',
+      messageId: 2,
+      objectId: 'g-skip-sync',
+      data: { gameView: makeGameView({ turn: 1, activePlayerId: 'p-b', step: 'PRECOMBAT_MAIN', players: players('p-b') }) },
+    } as never)
+    expect(cmds.sendPlayerAction).toHaveBeenCalledWith('PASS_PRIORITY_UNTIL_NEXT_TURN', 'g-skip-sync')
+
+    // Entering OppA UPKEEP while a skip flag is still set cancels the skip immediately
+    vi.mocked(cmds.sendPlayerAction).mockClear()
+    handleMessage({
+      type: 'event',
+      method: 'GAME_UPDATE',
+      messageId: 3,
+      objectId: 'g-skip-sync',
+      data: { gameView: makeGameView({ turn: 2, activePlayerId: 'p-a', step: 'UPKEEP', players: players('p-a') }) },
+    } as never)
+    expect(cmds.sendPlayerAction).toHaveBeenCalledWith('PASS_PRIORITY_CANCEL_ALL_ACTIONS', 'g-skip-sync')
+  })
 })

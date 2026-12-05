@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { GameView } from '../net/types'
 import type { FeedbackPrompt } from './feedback'
 import { useTranslation } from '../i18n'
 import PassMenu from './PassMenu'
 import Icon, { type IconName } from '../ui/Icon'
 import { activeSkipOf } from './skips'
+import { describePassTarget } from './seatPhaseStops'
 import { controlInfo } from '../state/control'
 import { useStore } from '../state/store'
 import { formatTimer, useTickingTimer } from '../utils/timer'
@@ -80,10 +81,16 @@ export default function ActionButton({
   const toggleRef = useRef<HTMLButtonElement>(null)
   const me = game?.players?.find((p) => p.controlled)
   const waitingFor = useStore((s) => s.waitingFor)
+  const seatPhaseStops = useStore((s) => s.seatPhaseStops)
+  const phaseStops = useStore((s) => s.settings.phaseStops)
   const waiting = waitingState(game, feedback, waitingFor)
   const stackItems = Object.keys(game?.stack ?? {}).length
   const activeSkip = activeSkipOf(me)
   const control = controlInfo(game)
+  const passTarget = useMemo(
+    () => describePassTarget(game, seatPhaseStops, phaseStops, activeSkip),
+    [game, seatPhaseStops, phaseStops, activeSkip],
+  )
 
   useEffect(() => {
     if (!menuOpen) return
@@ -158,6 +165,14 @@ export default function ActionButton({
   }
 
   const isInteractive = canPass && !busy && modeClass !== 'action-waiting'
+  const showPassTarget = !busy && !waiting && modeClass !== 'action-waiting'
+    && (me?.hasPriority || control.priorityIsControlled || !!activeSkip)
+    && !!passTarget.targetLabel
+  const buttonTitle = waiting?.preGame
+    ? `${label}. ${t('game', 'mulligan_waiting_hint')}`
+    : waiting
+      ? label
+      : (game?.players?.length ? passTarget.tooltip : t('game', 'action_main_hint'))
 
   return (
     <div className={`action-button-container${variant === 'dial' ? ' action-button-container--dial' : ''}`} ref={containerRef}>
@@ -167,7 +182,7 @@ export default function ActionButton({
           className={`big-action-btn ${modeClass} ${isInteractive ? 'interactive' : 'disabled'}`}
           disabled={!isInteractive}
           onClick={onPass}
-          title={waiting?.preGame ? `${label}. ${t('game', 'mulligan_waiting_hint')}` : waiting ? label : t('game', 'action_main_hint')}
+          title={buttonTitle}
         >
           <span className="action-btn-glow" aria-hidden="true" />
           <div className="action-btn-content">
@@ -176,6 +191,14 @@ export default function ActionButton({
               {busy ? t('game', 'action_sending') : (labelNode ?? label)}
             </span>
             {sublabel && !busy && <span className="action-btn-sublabel">{sublabel}</span>}
+            {showPassTarget && (
+              <span
+                className={`action-btn-pass-target${passTarget.interceptedBy || passTarget.nextStop?.state === 'once' ? ' is-once' : ''}`}
+                data-testid="action-pass-target"
+              >
+                {passTarget.targetLabel}
+              </span>
+            )}
             {waiting && !busy && <WaitingClock waiting={waiting} />}
           </div>
           <kbd className="action-btn-shortcut">{t('wiki', 'shortcuts_space').split(':')[0]}</kbd>

@@ -866,7 +866,9 @@ describe('PodBoard', () => {
     expect(threeView.getByTestId('pod-quadrant-p2').getAttribute('data-has-priority')).toBe('true')
     expect(threeView.getByTestId('seat-phase-stops-p2')).toBeTruthy()
     expect(threeView.getByTestId('seat-phase-stops-p3')).toBeTruthy()
-    expect(threeView.queryByTestId('seat-phase-stops-p1')).toBeNull()
+    expect(threeView.getByTestId('seat-phase-stops-p1')).toBeTruthy()
+    expect(threeView.getByTestId('seat-stop-p1-main1').getAttribute('data-stop-state')).toBe('locked')
+    expect(threeView.getByTestId('seat-stop-p1-main2').getAttribute('data-stop-state')).toBe('locked')
     expect(threeView.getByTestId('seat-stop-p2-endStep').getAttribute('data-stop-state')).toBe('locked')
     expect(threeView.getByTestId('pod-quadrant-p1').hasAttribute('data-active-turn')).toBe(false)
     expect(threeView.getByTestId('pod-quadrant-p1').hasAttribute('data-has-priority')).toBe(false)
@@ -1040,11 +1042,14 @@ describe('PodBoard', () => {
       tr: 'pod-quadrant-p-carol',
       br: 'pod-quadrant-p-dave',
     })
-    // Opponent quadrants render compact phase stop bars while local player's quadrant does not
+    // Every quadrant (local player AND all opponents) renders its compact phase stop bar
     expect(fourView.getByTestId('pod-quadrant-p-bob').querySelector('[data-testid="seat-phase-stops-p-bob"]')).not.toBeNull()
     expect(fourView.getByTestId('pod-quadrant-p-carol').querySelector('[data-testid="seat-phase-stops-p-carol"]')).not.toBeNull()
     expect(fourView.getByTestId('pod-quadrant-p-dave').querySelector('[data-testid="seat-phase-stops-p-dave"]')).not.toBeNull()
-    expect(fourView.queryByTestId('seat-phase-stops-p-alice')).toBeNull()
+    expect(fourView.getByTestId('pod-quadrant-p-alice').querySelector('[data-testid="seat-phase-stops-p-alice"]')).not.toBeNull()
+    expect(fourView.getByTestId('seat-stop-p-alice-main1').getAttribute('data-stop-state')).toBe('locked')
+    expect(fourView.getByTestId('seat-stop-p-alice-main2').getAttribute('data-stop-state')).toBe('locked')
+    expect(fourView.getByTestId('seat-stop-p-bob-endStep').getAttribute('data-stop-state')).toBe('locked')
     fourView.unmount()
 
     // 3-player pod [Bob, Alice(me), Carol] -> XMage turn order is [Carol, Alice(me), Bob]

@@ -24,6 +24,7 @@ import type { ManaPaymentStored } from '../state/persistence'
 import { clearAutoAnswers, removeAutoAnswer } from './autoAnswers'
 import { clearChoiceMemory, removeChoiceMemory } from './choiceMemory'
 import { CANCEL_SKIP_ACTION, CANCEL_SKIP_SHORTCUT, SKIPS, activeSkipOf } from './skips'
+import { describeSkipTarget } from './seatPhaseStops'
 import type { DrawerTab } from './GameDrawer'
 import SettingsModal from '../settings/SettingsModal'
 import HelpWikiModal from './HelpWikiModal'
@@ -50,6 +51,7 @@ export default function GameMenu({ onSkip, podDrawers = null }: GameMenuProps = 
   const { t } = useTranslation()
   const game = useGame()
   const gameId = useStore((s) => s.gameId)
+  const seatPhaseStops = useStore((s) => s.seatPhaseStops)
   const settings = useSettings()
   const [open, setOpen] = useState(false)
   const [skipsOpen, setSkipsOpen] = useState(false)
@@ -200,21 +202,32 @@ export default function GameMenu({ onSkip, podDrawers = null }: GameMenuProps = 
                 </MenuItem>
                 {skipsOpen && (
                   <div className="game-menu-submenu" data-testid="game-menu-skips-panel">
-                    {SKIPS.map((skip) => (
-                      <MenuItem
-                        key={skip.key}
-                        selected={activeSkip?.key === skip.key}
-                        data-testid={`game-menu-skip-${skip.key}`}
-                        title={`${t('game', skip.labelKey)} (${skip.shortcut})`}
-                        onClick={() => {
-                          onSkip(skip.action)
-                          close()
-                        }}
-                      >
-                        <span className="game-menu-item-fill">{t('game', skip.labelKey)}</span>
-                        <kbd className="game-menu-key">{skip.shortcut}</kbd>
-                      </MenuItem>
-                    ))}
+                    {SKIPS.map((skip) => {
+                      const info = describeSkipTarget(skip, game, seatPhaseStops, settings.phaseStops)
+                      return (
+                        <MenuItem
+                          key={skip.key}
+                          selected={activeSkip?.key === skip.key}
+                          data-testid={`game-menu-skip-${skip.key}`}
+                          title={`${t('game', skip.labelKey)} (${info.tooltip})`}
+                          onClick={() => {
+                            onSkip(skip.action)
+                            close()
+                          }}
+                        >
+                          <span className="game-menu-item-fill">
+                            {t('game', skip.labelKey)}
+                            {info.targetText && (
+                              <span className={`game-menu-skip-target${info.resolution.interceptedBy ? ' is-intercepted' : ''}`}>
+                                {' · '}
+                                {info.targetText}
+                              </span>
+                            )}
+                          </span>
+                          <kbd className="game-menu-key">{skip.shortcut}</kbd>
+                        </MenuItem>
+                      )
+                    })}
                     {activeSkip && (
                       <MenuItem
                         danger

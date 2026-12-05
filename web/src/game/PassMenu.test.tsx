@@ -1,8 +1,9 @@
-import { render, fireEvent } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, fireEvent } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PassMenu from './PassMenu'
 import { activeSkipOf, SKIPS, CANCEL_SKIP_ACTION } from './skips'
-import { reset } from '../state/store'
+import { reset, setState } from '../state/store'
+import { initSeatPhaseStops, toggleSeatStopInMap } from './seatPhaseStops'
 import { setLanguage } from '../i18n'
 import { makeGameView, makePlayer } from '../__fixtures__/gameViews'
 
@@ -30,6 +31,8 @@ describe('PassMenu', () => {
     vi.clearAllMocks()
     setLanguage('es')
   })
+
+  afterEach(cleanup)
 
   function gameWith(meFlags: Record<string, boolean> = {}) {
     return makeGameView({
@@ -97,5 +100,19 @@ describe('PassMenu', () => {
     expect(container.querySelector('.hold-priority-toggle input')).not.toBeNull()
     expect(container.querySelector('[data-testid="smart-stops-toggle"]')).not.toBeNull()
     expect(container.querySelectorAll('.phase-stop-btn').length).toBe(0)
+  })
+
+  it('shows pass target labels and interception tooltips on skip menu items', () => {
+    const me = makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: true })
+    const bob = makePlayer({ playerId: 'p2', name: 'Bob' })
+    let seatStops = initSeatPhaseStops([me, bob])
+    seatStops = toggleSeatStopInMap(seatStops, bob, 'upkeep') // Bob UP once
+    setState({ seatPhaseStops: seatStops })
+
+    const game = makeGameView({ activePlayerId: 'p1', step: 'PRECOMBAT_MAIN', players: [me, bob] })
+    const { getByTestId } = render(<PassMenu game={game} onSkip={() => {}} />)
+    expect(getByTestId('pass-target-myTurn').textContent).toBe('Stops: Bob UP (once)')
+    expect(getByTestId('skip-myTurn').getAttribute('title')).toContain('Bob UP (once)')
+    expect(getByTestId('pass-target-turn').textContent).toBe('To Bob UP')
   })
 })

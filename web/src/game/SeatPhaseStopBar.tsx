@@ -17,10 +17,14 @@ export interface SeatPhaseStopBarProps {
   isTurn?: boolean
 }
 
-function stopStateHint(state: SeatStopState): string {
-  if (state === 'once') return 'Stop once this turn (click again to lock)'
-  if (state === 'locked') return 'Locked stop every turn (click to clear)'
-  return 'Skipped when empty (click to stop once, double-click to lock)'
+function stopStateHint(playerName: string, stepName: string, state: SeatStopState): string {
+  if (state === 'once') {
+    return `${playerName} ${stepName}: Stop once (auto-clears after ${stepName} completes; click to lock)`
+  }
+  if (state === 'locked') {
+    return `${playerName} ${stepName}: Locked stop (stops every turn; click to clear)`
+  }
+  return `${playerName} ${stepName}: Off (skipped when empty; click to stop once, double-click to lock)`
 }
 
 export default function SeatPhaseStopBar({ player, compact = false, isTurn }: SeatPhaseStopBarProps) {
@@ -63,7 +67,7 @@ export default function SeatPhaseStopBar({ player, compact = false, isTurn }: Se
             data-active-step={isActiveStep ? 'true' : undefined}
             aria-pressed={stopState !== 'off'}
             aria-label={`${player.name} ${stepName} (${stopState})`}
-            title={`${stepName} — ${stopStateHint(stopState)}`}
+            title={stopStateHint(player.name, stepName, stopState)}
             onClick={(e) => {
               e.stopPropagation()
               cycleSeatPhaseStop(player, def.key)

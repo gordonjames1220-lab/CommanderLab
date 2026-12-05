@@ -284,6 +284,10 @@
   color: inherit;
 }
 
+.phase-dial .action-button-container--dial .action-btn-pass-target {
+  max-width: calc(var(--dial-core) - 40px);
+}
+
 .phase-dial .action-button-container--dial .action-btn-shortcut {
   display: none;
 }

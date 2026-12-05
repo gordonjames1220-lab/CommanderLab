@@ -616,7 +616,7 @@ export default function BoardZone({
         handView={portrait && handViewable ? { known: knownHandEntries.length, onOpen: () => setHandViewerOpen(true) } : undefined}
         pool={portrait && !compactPod && (effectiveControlled || oppFloating) ? <ResourceBar player={player} side={statusSide} poolOnly /> : undefined}
       />
-      {!statusOnly && !isPlayerOut(player) && (!effectiveControlled || !compactPod) && (
+      {!statusOnly && !isPlayerOut(player) && (
         <SeatPhaseStopBar player={player} compact={compactPod} isTurn={isTurn} />
       )}
       {seatFocus && (

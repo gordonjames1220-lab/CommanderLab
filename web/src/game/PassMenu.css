@@ -19,6 +19,25 @@
 
 .pass-menu-item { justify-content: space-between; padding: var(--sp-2) var(--sp-2h); }
 
+.pass-menu-item-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-0h);
+  min-width: 0;
+}
+
+.pass-menu-target {
+  font-size: var(--fs-3xs);
+  color: var(--fg-3);
+  line-height: 1.1;
+}
+
+.pass-menu-target.is-intercepted {
+  color: var(--brand-fg);
+  font-weight: 700;
+}
+
 .pass-menu-key {
   font-family: inherit;
   font-size: var(--fs-2xs);
