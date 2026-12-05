@@ -216,7 +216,7 @@ fn parse_desktop_config_json(text: &str) -> Result<DesktopFileConfig, serde_json
     serde_json::from_str(text)
 }
 
-fn first_non_empty<'a, F>(keys: &[&str], env_get: &F) -> Option<String>
+fn first_non_empty<F>(keys: &[&str], env_get: &F) -> Option<String>
 where
     F: Fn(&str) -> Option<String>,
 {
