@@ -32,7 +32,22 @@ function sampleDeck(id: string, name: string, updatedAt: number): DeckV2 {
 }
 
 describe('profileSync', () => {
+  const mockStorage: Record<string, string> = {}
+
   beforeEach(async () => {
+    for (const k of Object.keys(mockStorage)) delete mockStorage[k]
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => mockStorage[key] ?? null,
+      setItem: (key: string, value: string) => {
+        mockStorage[key] = value
+      },
+      removeItem: (key: string) => {
+        delete mockStorage[key]
+      },
+      clear: () => {
+        for (const k of Object.keys(mockStorage)) delete mockStorage[k]
+      },
+    })
     setState({ conn: null })
     localStorage.clear()
     initProfileSyncHooks()
@@ -45,6 +60,7 @@ describe('profileSync', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   it('auto-merges local IndexedDB decks and match records with server profile on first login', async () => {
