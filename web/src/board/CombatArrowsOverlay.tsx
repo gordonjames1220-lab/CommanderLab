@@ -112,35 +112,58 @@ export default function CombatArrowsOverlay({
         return null
       }
 
-      const cardEl = boardEl.querySelector(`[data-card-id="${id}"]`) || document.querySelector(`[data-card-id="${id}"]`)
-      if (cardEl) {
+      const cardMatches = Array.from(boardEl.querySelectorAll(`[data-card-id="${id}"]`))
+      if (cardMatches.length === 0) {
+        cardMatches.push(...Array.from(document.querySelectorAll(`[data-card-id="${id}"]`)))
+      }
+      for (const cardEl of cardMatches) {
         const thumb = cardEl.querySelector('.stack-thumb')
         const c = (thumb && centerOf(thumb)) || centerOf(cardEl)
         if (c) return c
       }
 
-      // Players: prefer the avatar anchor, then the deepest [data-player-id]
-      // (BoardZone root and PlayerInfoBar both carry the attribute; the zone
-      // root's center falls in the lands band, not on the player).
+      // Players: prefer a visible avatar anchor (skipping 0x0 nodes inside
+      // collapsed/unfocused Pod quadrants so quick-switch anchors work too),
+      // then the deepest visible [data-player-id].
       const scope = boardEl.parentElement ?? document
-      let playerEl =
-        boardEl.querySelector(`[data-player-id="${id}"] [data-player-anchor]`) ||
-        (scope.querySelector(`[data-player-id="${id}"] [data-player-anchor]`) as Element | null)
-      if (!playerEl) {
-        const candidates = Array.from(
-          boardEl.querySelectorAll(`[data-player-id="${id}"]`) as NodeListOf<Element>
-        )
-        if (candidates.length === 0) {
-          candidates.push(...Array.from(document.querySelectorAll(`[data-player-id="${id}"]`)))
-        }
-        playerEl = candidates.reduce<Element | null>((deepest, el) => {
-          if (!deepest || deepest.contains(el)) return el
-          return deepest
-        }, null)
+      const anchorMatches = Array.from(boardEl.querySelectorAll(`[data-player-id="${id}"] [data-player-anchor]`))
+      for (const anchorEl of anchorMatches) {
+        const c = centerOf(anchorEl)
+        if (c) return c
       }
+      if (scope !== boardEl) {
+        for (const anchorEl of Array.from(scope.querySelectorAll(`[data-player-id="${id}"] [data-player-anchor]`))) {
+          const c = centerOf(anchorEl)
+          if (c) return c
+        }
+      }
+      const candidates = Array.from(
+        boardEl.querySelectorAll(`[data-player-id="${id}"]`) as NodeListOf<Element>
+      ).filter((el) => centerOf(el) !== null)
+      if (candidates.length === 0) {
+        candidates.push(
+          ...Array.from(document.querySelectorAll(`[data-player-id="${id}"]`)).filter((el) => centerOf(el) !== null)
+        )
+      }
+      const playerEl = candidates.reduce<Element | null>((deepest, el) => {
+        if (!deepest || deepest.contains(el)) return el
+        return deepest
+      }, null)
       if (playerEl) {
         const c = centerOf(playerEl)
         if (c) return c
+      }
+      return null
+    }
+
+    const resolveCardOrOwnerCenter = (cardId: string) => {
+      const direct = getCenter(cardId)
+      if (direct) return direct
+      // In Pod focused view an unfocused seat's card stays in the DOM (display: none):
+      // route the arrow to/from its owner's visible seat switcher pill if mounted.
+      if (boardEl.querySelector(`[data-card-id="${cardId}"]`)) {
+        const ownerId = controllerOf(cardId)
+        if (ownerId) return getCenter(ownerId)
       }
       return null
     }
@@ -226,7 +249,7 @@ export default function CombatArrowsOverlay({
 
           if (defenderId) {
             const defCenter = getCenter(defenderId)
-            const attCenter = getCenter(String(attId))
+            const attCenter = resolveCardOrOwnerCenter(String(attId))
             if (defCenter && attCenter) {
               newArrows.push(makeArrow(`att-${gi}-${attId}`, attCenter, defCenter, 'attack', String(attId), String(defenderId)))
             }
@@ -242,10 +265,10 @@ export default function CombatArrowsOverlay({
           : []
 
         if (attackerIds.length > 0) {
-          const firstAttCenter = getCenter(String(attackerIds[0]))
+          const firstAttCenter = resolveCardOrOwnerCenter(String(attackerIds[0]))
           if (firstAttCenter) {
             blockerIds.forEach((blkId) => {
-              const blkCenter = getCenter(String(blkId))
+              const blkCenter = resolveCardOrOwnerCenter(String(blkId))
               if (blkCenter) {
                 newArrows.push(makeArrow(`blk-${gi}-${blkId}`, blkCenter, firstAttCenter, 'block', String(blkId), String(attackerIds[0])))
               }

@@ -9,6 +9,10 @@ import { EMPTY_TARGET_ZONES } from './targetZones'
 import DefeatedSeat from './DefeatedSeat'
 import { opponentRevealedCards } from './revealedCards'
 import { turnOrderSeats } from './TurnOrderRing'
+import type { SeatFocusControl } from './BoardZone'
+import { seatColorVar, seatIndexOf } from './seatColor'
+import { BOARD_RELAYOUT_EVENT } from './layout/relayout'
+import Icon from '../ui/Icon'
 import { useTranslation } from '../i18n'
 import './TwoHeadedBoard.css'
 
@@ -69,13 +73,18 @@ function resolvePriorityPlayerId(game: GameView | null): string | null {
   return null
 }
 
+export function clockwisePodSeats(players: readonly PlayerView[] | undefined): PlayerView[] {
+  const ordered = turnOrderSeats(players ? [...players] : undefined)
+  if (ordered.length === 0) return []
+  const meIdx = ordered.findIndex((p) => p.controlled)
+  return meIdx >= 0 ? [...ordered.slice(meIdx), ...ordered.slice(0, meIdx)] : ordered
+}
+
 export function podQuadrantOrder(
   players: readonly PlayerView[] | undefined,
 ): [PlayerView | undefined, PlayerView | undefined, PlayerView | undefined, PlayerView | undefined] {
-  const ordered = turnOrderSeats(players ? [...players] : undefined)
-  if (ordered.length === 0) return [undefined, undefined, undefined, undefined]
-  const meIdx = ordered.findIndex((p) => p.controlled)
-  const rotated = meIdx >= 0 ? [...ordered.slice(meIdx), ...ordered.slice(0, meIdx)] : ordered
+  const rotated = clockwisePodSeats(players)
+  if (rotated.length === 0) return [undefined, undefined, undefined, undefined]
   // Clockwise starting at Bottom-Left: BL (me) -> TL (next) -> TR (2nd) -> BR (acts right before me)
   return [rotated[1], rotated[2], rotated[0], rotated[3]]
 }
@@ -136,10 +145,44 @@ export default function TwoHeadedBoard({
    *
    * With 3 players botRight is undefined (collapsed) while preserving clockwise order.
    */
+  const clockwisePlayers = useMemo(() => clockwisePodSeats(allPlayers), [allPlayers])
   const [topLeft, topRight, botLeft, botRight] = useMemo(
     () => podQuadrantOrder(allPlayers),
     [allPlayers],
   )
+  const [focusedSeatId, setFocusedSeatId] = useState<string | null>(null)
+  const visiblePlayers = useMemo(
+    () => clockwisePlayers.filter((p) => (p.controlled && !isSpectator) || seatState(p) !== 'collapsed'),
+    [clockwisePlayers, isSpectator, seatState],
+  )
+  const canFocus = visiblePlayers.length >= 2
+  const effectiveFocusedId = useMemo(
+    () => (canFocus && focusedSeatId && visiblePlayers.some((p) => p.playerId === focusedSeatId) ? focusedSeatId : null),
+    [canFocus, focusedSeatId, visiblePlayers],
+  )
+  const focusedPlayer = useMemo(
+    () => (effectiveFocusedId ? visiblePlayers.find((p) => p.playerId === effectiveFocusedId) ?? null : null),
+    [effectiveFocusedId, visiblePlayers],
+  )
+  const otherPlayers = useMemo(
+    () => (effectiveFocusedId ? visiblePlayers.filter((p) => p.playerId !== effectiveFocusedId) : []),
+    [effectiveFocusedId, visiblePlayers],
+  )
+
+  useEffect(() => {
+    window.dispatchEvent(new Event(BOARD_RELAYOUT_EVENT))
+  }, [effectiveFocusedId])
+
+  const seatFocusFor = (player: PlayerView): SeatFocusControl | undefined => {
+    if (!canFocus) return undefined
+    const isFocused = effectiveFocusedId === player.playerId
+    return {
+      focused: isFocused,
+      onToggle: () => setFocusedSeatId((cur) => (cur === player.playerId ? null : player.playerId)),
+      showAll: () => setFocusedSeatId(null),
+      hideShowAll: true,
+    }
+  }
 
   const seatCellClass = (player: PlayerView | undefined) => {
     const state = seatState(player)
@@ -180,6 +223,7 @@ export default function TwoHeadedBoard({
           mirrored={mirrored}
           compactPod
           podRowSort
+          seatFocus={seatFocusFor(player)}
           isTurn={isTurn}
           hasPriority={hasPriority}
         />
@@ -240,6 +284,8 @@ export default function TwoHeadedBoard({
     const { mirrored = false, isMeSlot = false } = options
     const { isTurn, hasPriority } = quadrantStatus(player)
     const isEmpty = isMeSlot ? isSpectator && !player : !player
+    const isFocused = effectiveFocusedId != null && player?.playerId === effectiveFocusedId
+    const isUnfocused = effectiveFocusedId != null && !isFocused
     const cellClasses = [
       'pod-cell',
       isMeSlot ? 'pod-cell--me' : '',
@@ -247,9 +293,11 @@ export default function TwoHeadedBoard({
       (!isMeSlot || isSpectator) ? seatCellClass(player).trim() : '',
       isTurn ? 'pod-cell--active-turn' : '',
       hasPriority ? 'pod-cell--priority' : '',
+      isFocused ? 'pod-cell--focused' : '',
+      isUnfocused ? 'pod-cell--unfocused' : '',
     ].filter(Boolean).join(' ')
 
-    const zoneContent = isMeSlot && !isSpectator && player === me ? (
+    const zoneContent = isMeSlot && !isSpectator && player != null && player === me ? (
       <PlayerZone
         player={me}
         hand={game?.myHand ?? {}}
@@ -270,6 +318,7 @@ export default function TwoHeadedBoard({
         helperEmblems={game?.myHelperEmblems}
         compactPod
         podRowSort
+        seatFocus={seatFocusFor(player)}
         showHand={false}
         isTurn={isTurn}
         hasPriority={hasPriority}
@@ -287,6 +336,7 @@ export default function TwoHeadedBoard({
         data-quadrant-row={row}
         data-active-turn={isTurn ? 'true' : undefined}
         data-has-priority={hasPriority ? 'true' : undefined}
+        data-seat-focused={isFocused ? 'true' : undefined}
       >
         {zoneContent}
         {renderQuadrantHighlights(player, isTurn, hasPriority)}
@@ -299,10 +349,13 @@ export default function TwoHeadedBoard({
     return present.length > 0 && present.every((c) => seatState(c) === 'collapsed')
   }
 
+  const rowHasFocus = (cells: (PlayerView | undefined)[]) =>
+    effectiveFocusedId != null && cells.some((c) => c?.playerId === effectiveFocusedId)
+
   const isTopFull = !topLeft || !topRight
   const isBottomFull = !botRight
   const brOut = !!botRight && seatState(botRight) === 'collapsed'
-  const shellClass = `pod-board${isBottomFull ? ' pod-board--bottom-full' : ''}${isTopFull ? ' pod-board--top-full' : ''}${brOut ? ' pod-board--br-out' : ''}`
+  const shellClass = `pod-board${isBottomFull ? ' pod-board--bottom-full' : ''}${isTopFull ? ' pod-board--top-full' : ''}${brOut ? ' pod-board--br-out' : ''}${effectiveFocusedId ? ' pod-board--focused' : ''}`
 
   return (
     <BoardShell
@@ -317,20 +370,92 @@ export default function TwoHeadedBoard({
         targetIds: targetIdSet,
       } : null}
     >
+      {focusedPlayer && (
+        <div
+          className="pod-seat-switcher"
+          data-testid="pod-seat-switcher"
+          role="toolbar"
+          aria-label={t('board', 'pod_switcher_label')}
+        >
+          <button
+            type="button"
+            className="pod-focus-4box-btn"
+            data-testid="pod-focus-4box"
+            title={t('board', 'pod_focus_4box')}
+            onClick={() => setFocusedSeatId(null)}
+          >
+            <Icon name="grid" size={12} />
+            <span>{t('board', 'pod_focus_4box')}</span>
+          </button>
+          <span
+            className="pod-focused-seat-pill"
+            data-testid="pod-focused-indicator"
+            style={{ '--seat': seatColorVar(seatIndexOf(allPlayers, focusedPlayer.playerId)) } as React.CSSProperties}
+          >
+            <span className="pod-seat-dot" aria-hidden="true" />
+            <span>{t('board', 'pod_viewing_seat', { name: focusedPlayer.name })}</span>
+          </span>
+          <div className="pod-quick-switch-list">
+            {otherPlayers.map((p) => {
+              const out = isPlayerOut(p)
+              const isTurn = !out && p.playerId === activePlayerId
+              const isPrio = !out && p.playerId === priorityPlayerId
+              const isTargetable = targetIdSet.has(p.playerId)
+              const cls = [
+                'pod-quick-switch-btn',
+                p.controlled ? 'is-me' : '',
+                isTurn ? 'is-active-turn' : '',
+                isPrio ? 'has-priority' : '',
+                isTargetable ? 'is-targetable' : '',
+                out ? 'is-defeated' : '',
+              ].filter(Boolean).join(' ')
+              const title = isTargetable
+                ? `${p.name}${t('board', 'opp_target_suffix')}`
+                : t('board', 'opp_view', { name: p.name })
+              return (
+                <button
+                  key={p.playerId}
+                  type="button"
+                  className={cls}
+                  data-testid={`pod-quick-switch-${p.playerId}`}
+                  data-player-id={p.playerId}
+                  data-player-anchor={p.playerId}
+                  title={title}
+                  style={{ '--seat': seatColorVar(seatIndexOf(allPlayers, p.playerId)) } as React.CSSProperties}
+                  onClick={() => {
+                    if (isTargetable && onTargetClick) {
+                      onTargetClick(p.playerId)
+                    } else {
+                      setFocusedSeatId(p.playerId)
+                    }
+                  }}
+                >
+                  <span className="pod-seat-dot" aria-hidden="true" />
+                  <span className="pod-quick-switch-name">{p.name}</span>
+                  <span className="pod-quick-switch-life">
+                    {out ? <Icon name="skull" size={11} /> : p.life}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       {/* ── Top row ── */}
-      <div className={`pod-row pod-row--top${rowIsOut([topLeft, topRight]) ? ' pod-row--out' : ''}`}>
+      <div className={`pod-row pod-row--top${rowIsOut([topLeft, topRight]) ? ' pod-row--out' : ''}${effectiveFocusedId && !rowHasFocus([topLeft, topRight]) ? ' pod-row--hidden' : ''}`}>
         {renderPodCell(topLeft, 'tl', 'top')}
-        {topLeft && topRight && <BoardColDivider />}
+        {topLeft && topRight && !effectiveFocusedId && <BoardColDivider />}
         {renderPodCell(topRight, 'tr', 'top')}
       </div>
 
       {/* ── Horizontal board divider ── */}
-      <BoardDivider labels={isBottomFull} />
+      <BoardDivider labels={isBottomFull && !effectiveFocusedId} />
 
       {/* ── Bottom row ── */}
-      <div className={`pod-row pod-row--bottom${rowIsOut([botLeft, botRight]) ? ' pod-row--out' : ''}`}>
+      <div className={`pod-row pod-row--bottom${rowIsOut([botLeft, botRight]) ? ' pod-row--out' : ''}${effectiveFocusedId && !rowHasFocus([botLeft, botRight]) ? ' pod-row--hidden' : ''}`}>
         {renderPodCell(botLeft, 'bl', 'bottom', { mirrored: true, isMeSlot: true })}
-        {botRight && <BoardColDivider />}
+        {botRight && !effectiveFocusedId && <BoardColDivider />}
         {/* Bottom-right: always an opponent (mirrored to face the center) */}
         {renderPodCell(botRight, 'br', 'bottom', { mirrored: true })}
       </div>

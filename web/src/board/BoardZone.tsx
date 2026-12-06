@@ -77,6 +77,8 @@ export interface SeatFocusControl {
   focused: boolean
   onToggle: () => void
   showAll: () => void
+  /** Pod mode uses its own dedicated switcher bar with a "4-Box Pod" button. */
+  hideShowAll?: boolean
 }
 
 /** BRD-12: whether the pile corner reaches into the lands/others row, which then keeps room for it. */
@@ -625,17 +627,21 @@ export default function BoardZone({
           data-testid={`seat-focus-${player.playerId}`}
           className={`seat-focus-btn${seatFocus.focused ? ' is-focused' : ''}`}
           aria-pressed={seatFocus.focused}
-          aria-label={t('board', 'seat_focus')}
-          title={t('board', 'seat_focus')}
+          aria-label={seatFocus.focused
+            ? (seatFocus.hideShowAll ? t('board', 'pod_focus_4box') : t('board', 'seat_focus_all'))
+            : t('board', 'seat_focus')}
+          title={seatFocus.focused
+            ? (seatFocus.hideShowAll ? t('board', 'pod_focus_4box') : t('board', 'seat_focus_all'))
+            : t('board', 'seat_focus')}
           onClick={(e) => {
             e.stopPropagation()
             seatFocus.onToggle()
           }}
         >
-          <Icon name="maximize" size={12} />
+          <Icon name={seatFocus.focused ? 'grid' : 'maximize'} size={12} />
         </button>
       )}
-      {seatFocus?.focused && (
+      {seatFocus?.focused && !seatFocus.hideShowAll && (
         <button
           type="button"
           data-testid="seat-focus-all"

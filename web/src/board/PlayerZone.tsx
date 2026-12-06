@@ -1,7 +1,7 @@
 import type { CardView, PermanentView, CardsView, PlayerView } from '../net/types'
 import type { CrossZonePlayable } from './crossZone'
 import type { TargetZoneKind } from './targetZones'
-import BoardZone from './BoardZone'
+import BoardZone, { type SeatFocusControl } from './BoardZone'
 import './PlayerZone.css'
 
 export interface PlayerZoneProps {
@@ -27,6 +27,7 @@ export interface PlayerZoneProps {
   showHand?: boolean
   kindColumns?: boolean
   pileCards?: boolean
+  seatFocus?: SeatFocusControl
   podRowSort?: boolean
   isTurn?: boolean
   hasPriority?: boolean

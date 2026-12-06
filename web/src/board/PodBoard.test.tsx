@@ -1,9 +1,10 @@
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import PodBoard from './PodBoard'
 import { PRIORITY_HIGHLIGHT_DEBOUNCE_MS, podQuadrantOrder } from './TwoHeadedBoard'
+import { setLanguage } from '../i18n'
 import { setSetting } from '../state/store'
 import TurnOrderRing from './TurnOrderRing'
 import CommanderDamageMatrix, { COMMANDER_LETHAL } from '../game/CommanderDamageMatrix'
@@ -1071,5 +1072,164 @@ describe('PodBoard', () => {
     })
     expect(threeView.container.querySelector('.pod-board')?.classList.contains('pod-board--bottom-full')).toBe(true)
     threeView.unmount()
+  })
+
+  it('focuses a seat to full board, switches across other clockwise seats, and returns to 4-Box Pod cleanly', () => {
+    setLanguage('en')
+    const seatsOf = (root: HTMLElement) => ({
+      tl: root.querySelector('[data-quadrant-seat="tl"]')?.getAttribute('data-testid'),
+      tr: root.querySelector('[data-quadrant-seat="tr"]')?.getAttribute('data-testid'),
+      bl: root.querySelector('[data-quadrant-seat="bl"]')?.getAttribute('data-testid'),
+      br: root.querySelector('[data-quadrant-seat="br"]')?.getAttribute('data-testid'),
+    })
+    const onPlayableClick = vi.fn()
+    const onTargetClick = vi.fn()
+
+    // Server order [Bob, Alice(me), Dave, Carol] -> Clockwise from Alice:
+    // BL=Alice, TL=Bob, TR=Carol, BR=Dave
+    const game = makeGameView({
+      activePlayerId: 'p-bob',
+      players: [
+        makePlayer({
+          playerId: 'p-bob',
+          name: 'Bob',
+          isActive: true,
+          commandList: [],
+          battlefield: {
+            'bob-sol': makePermanent({ id: 'bob-sol', name: 'Sol Ring', cardTypes: ['Artifact'], rules: ['{T}: Add {C}{C}.'] }),
+          },
+        }),
+        makePlayer({
+          playerId: 'p-alice',
+          name: 'Alice',
+          controlled: true,
+          commandList: [],
+          battlefield: {
+            'alice-elf': makePermanent({ id: 'alice-elf', name: 'Llanowar Elves', cardTypes: ['Creature'], power: '1', toughness: '1' }),
+          },
+        }),
+        makePlayer({ playerId: 'p-dave', name: 'Dave', commandList: [] }),
+        makePlayer({ playerId: 'p-carol', name: 'Carol', commandList: [] }),
+      ],
+    })
+
+    const { container, getByTestId, queryByTestId, unmount } = render(
+      <PodBoard
+        game={game}
+        playableIds={['alice-elf']}
+        onPlayableClick={onPlayableClick}
+        targetIds={['p-carol', 'bob-sol']}
+        onTargetClick={onTargetClick}
+      />,
+    )
+
+    // 1. Every seat header has a focus toggle button in 4-box view and switcher bar is hidden
+    expect(queryByTestId('pod-seat-switcher')).toBeNull()
+    for (const id of ['p-alice', 'p-bob', 'p-carol', 'p-dave']) {
+      const btn = getByTestId(`seat-focus-${id}`)
+      expect(btn.getAttribute('aria-pressed')).toBe('false')
+    }
+    const initialSeats = seatsOf(container)
+
+    // 2. Focus Bob (TL): Bob expands to full Pod board, other rows/cells hide, clockwise quadrant attributes stay unchanged
+    fireEvent.click(getByTestId('seat-focus-p-bob'))
+    expect(container.querySelector('.pod-board')?.classList.contains('pod-board--focused')).toBe(true)
+    expect(getByTestId('seat-focus-p-bob').getAttribute('aria-pressed')).toBe('true')
+    expect(getByTestId('pod-quadrant-p-bob').classList.contains('pod-cell--focused')).toBe(true)
+    expect(getByTestId('pod-quadrant-p-bob').getAttribute('data-seat-focused')).toBe('true')
+    expect(getByTestId('pod-quadrant-p-alice').classList.contains('pod-cell--unfocused')).toBe(true)
+    expect(getByTestId('pod-quadrant-p-carol').classList.contains('pod-cell--unfocused')).toBe(true)
+    expect(getByTestId('pod-quadrant-p-dave').classList.contains('pod-cell--unfocused')).toBe(true)
+    expect(container.querySelector('.pod-row--bottom')?.classList.contains('pod-row--hidden')).toBe(true)
+    expect(container.querySelectorAll('.board-shell-col-divider').length).toBe(0)
+    expect(seatsOf(container)).toEqual(initialSeats)
+
+    // Focused seat still keeps per-seat phase stop bar and card target click interactive
+    expect(getByTestId('seat-phase-stops-p-bob')).not.toBeNull()
+    const solSlot = container.querySelector('[data-card-id="bob-sol"]') as HTMLElement
+    fireEvent.click(solSlot)
+    expect(onTargetClick).toHaveBeenCalledWith('bob-sol')
+
+    // 3. Switcher shows "4-Box Pod" + all OTHER players in clockwise pod order (Alice -> Carol -> Dave)
+    const switcher = getByTestId('pod-seat-switcher')
+    expect(switcher).not.toBeNull()
+    expect(getByTestId('pod-focus-4box').textContent).toContain('4-Box Pod')
+    expect(queryByTestId('pod-quick-switch-p-bob')).toBeNull()
+    const quickBtns = Array.from(switcher.querySelectorAll('[data-testid^="pod-quick-switch-"]')).map((el) =>
+      el.getAttribute('data-testid'),
+    )
+    expect(quickBtns).toEqual([
+      'pod-quick-switch-p-alice',
+      'pod-quick-switch-p-carol',
+      'pod-quick-switch-p-dave',
+    ])
+
+    // Unfocused player target (Carol) highlights on quick-switch pill and fires onTargetClick
+    expect(getByTestId('pod-quick-switch-p-carol').classList.contains('is-targetable')).toBe(true)
+    fireEvent.click(getByTestId('pod-quick-switch-p-carol'))
+    expect(onTargetClick).toHaveBeenCalledWith('p-carol')
+    // Still focused on Bob after firing player target
+    expect(getByTestId('pod-quadrant-p-bob').classList.contains('pod-cell--focused')).toBe(true)
+
+    // 4. Clicking another non-targeted seat switches directly to their expanded board (Alice -> local player)
+    fireEvent.click(getByTestId('pod-quick-switch-p-alice'))
+    expect(getByTestId('pod-quadrant-p-alice').classList.contains('pod-cell--focused')).toBe(true)
+    expect(getByTestId('pod-quadrant-p-bob').classList.contains('pod-cell--unfocused')).toBe(true)
+    expect(container.querySelector('.pod-row--top')?.classList.contains('pod-row--hidden')).toBe(true)
+    expect(container.querySelector('.pod-row--bottom')?.classList.contains('pod-row--hidden')).toBe(false)
+    expect(getByTestId('seat-phase-stops-p-alice')).not.toBeNull()
+
+    // Playable card interaction works inside focused local board
+    const elfSlot = container.querySelector('[data-card-id="alice-elf"]') as HTMLElement
+    fireEvent.click(elfSlot)
+    expect(onPlayableClick).toHaveBeenCalledWith('alice-elf')
+
+    // 5. Clicking "4-Box Pod" returns immediately to the 2x2 grid
+    fireEvent.click(getByTestId('pod-focus-4box'))
+    expect(container.querySelector('.pod-board')?.classList.contains('pod-board--focused')).toBe(false)
+    expect(queryByTestId('pod-seat-switcher')).toBeNull()
+    expect(container.querySelectorAll('.pod-cell--focused, .pod-cell--unfocused, .pod-row--hidden').length).toBe(0)
+    expect(container.querySelectorAll('.board-shell-col-divider').length).toBe(2)
+    expect(seatsOf(container)).toEqual(initialSeats)
+
+    // 6. Focus can also be toggled off by clicking the focused seat's own header toggle
+    fireEvent.click(getByTestId('seat-focus-p-dave'))
+    expect(getByTestId('pod-quadrant-p-dave').classList.contains('pod-cell--focused')).toBe(true)
+    fireEvent.click(getByTestId('seat-focus-p-dave'))
+    expect(queryByTestId('pod-seat-switcher')).toBeNull()
+    expect(container.querySelector('.pod-board')?.classList.contains('pod-board--focused')).toBe(false)
+
+    unmount()
+    setLanguage('es')
+  })
+
+  it('supports 3-player clockwise quick-switch order and zero animations under html.fx-off when focusing', () => {
+    setLanguage('en')
+    document.documentElement.classList.add('fx-off')
+    try {
+      const three = makeGameView({
+        activePlayerId: 'p-alice',
+        players: [
+          makePlayer({ playerId: 'p-bob', name: 'Bob', commandList: [] }),
+          makePlayer({ playerId: 'p-alice', name: 'Alice', controlled: true, isActive: true, commandList: [] }),
+          makePlayer({ playerId: 'p-carol', name: 'Carol', commandList: [] }),
+        ],
+      })
+      const { getByTestId, queryByTestId, container, unmount } = render(<PodBoard game={three} />)
+      fireEvent.click(getByTestId('seat-focus-p-bob'))
+      const quickBtns = Array.from(
+        getByTestId('pod-seat-switcher').querySelectorAll('[data-testid^="pod-quick-switch-"]'),
+      ).map((el) => el.getAttribute('data-testid'))
+      expect(quickBtns).toEqual(['pod-quick-switch-p-alice', 'pod-quick-switch-p-carol'])
+      fireEvent.click(getByTestId('pod-quick-switch-p-carol'))
+      expect(getByTestId('pod-quadrant-p-carol').classList.contains('pod-cell--focused')).toBe(true)
+      fireEvent.click(getByTestId('pod-focus-4box'))
+      expect(queryByTestId('pod-seat-switcher')).toBeNull()
+      expect(container.querySelector('.pod-board')?.classList.contains('pod-board--bottom-full')).toBe(true)
+      unmount()
+    } finally {
+      document.documentElement.classList.remove('fx-off')
+      setLanguage('es')
+    }
   })
 })

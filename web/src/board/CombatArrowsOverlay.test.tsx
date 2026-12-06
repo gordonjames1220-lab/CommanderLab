@@ -347,4 +347,76 @@ describe('CombatArrowsOverlay', () => {
     unmount()
     boardDiv.remove()
   })
+
+  it('routes combat arrows to visible quick-switch anchors when unfocused Pod seats are display:none', () => {
+    const rect = (left: number, top: number, width: number, height: number) =>
+      () => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => {} } as DOMRect)
+    const zeroRect = rect(0, 0, 0, 0)
+
+    const boardDiv = document.createElement('div')
+    document.body.appendChild(boardDiv)
+    boardDiv.getBoundingClientRect = rect(0, 0, 1200, 800)
+
+    // Focused Alice board: visible attacker card + visible Alice anchor
+    const aliceCard = document.createElement('div')
+    aliceCard.setAttribute('data-card-id', 'alice-att')
+    aliceCard.getBoundingClientRect = rect(140, 420, 100, 140)
+    boardDiv.appendChild(aliceCard)
+
+    // Unfocused Bob quadrant: hidden via display:none (0x0 rect) even though it appears first in DOM
+    const hiddenBobZone = document.createElement('div')
+    hiddenBobZone.setAttribute('data-player-id', 'p-bob')
+    hiddenBobZone.getBoundingClientRect = zeroRect
+    const hiddenBobAnchor = document.createElement('div')
+    hiddenBobAnchor.setAttribute('data-player-anchor', 'p-bob')
+    hiddenBobAnchor.getBoundingClientRect = zeroRect
+    const hiddenBobCard = document.createElement('div')
+    hiddenBobCard.setAttribute('data-card-id', 'bob-att')
+    hiddenBobCard.getBoundingClientRect = zeroRect
+    hiddenBobZone.append(hiddenBobAnchor, hiddenBobCard)
+    boardDiv.appendChild(hiddenBobZone)
+
+    // Visible quick-switch pill for Bob inside Pod seat switcher
+    const bobQuickSwitch = document.createElement('button')
+    bobQuickSwitch.setAttribute('data-testid', 'pod-quick-switch-p-bob')
+    bobQuickSwitch.setAttribute('data-player-id', 'p-bob')
+    bobQuickSwitch.setAttribute('data-player-anchor', 'p-bob')
+    bobQuickSwitch.getBoundingClientRect = rect(600, 20, 90, 28)
+    boardDiv.appendChild(bobQuickSwitch)
+
+    // Visible Carol anchor (e.g. player currently focused when Bob attacks Carol)
+    const carolAnchor = document.createElement('div')
+    carolAnchor.setAttribute('data-player-id', 'p-carol')
+    const carolInnerAnchor = document.createElement('div')
+    carolInnerAnchor.setAttribute('data-player-anchor', 'p-carol')
+    carolInnerAnchor.getBoundingClientRect = rect(80, 70, 50, 50)
+    carolAnchor.appendChild(carolInnerAnchor)
+    boardDiv.appendChild(carolAnchor)
+
+    const game = {
+      step: 'DECLARE_BLOCKERS',
+      turn: 5,
+      activePlayerId: 'p-alice',
+      combat: [
+        { attackers: { 'alice-att': {} }, defenderId: 'p-bob' },
+        { attackers: { 'bob-att': {} }, defenderId: 'p-carol' },
+      ],
+      players: [
+        { playerId: 'p-alice', name: 'Alice', life: 40, controlled: true, battlefield: { 'alice-att': {} } },
+        { playerId: 'p-bob', name: 'Bob', life: 40, controlled: false, battlefield: { 'bob-att': {} } },
+        { playerId: 'p-carol', name: 'Carol', life: 40, controlled: false, battlefield: {} },
+      ],
+    }
+
+    const { container, unmount } = render(<CombatArrowsOverlay game={game as any} boardRef={{ current: boardDiv }} />)
+    const arrows = Array.from(container.querySelectorAll('.arrow-group.arrow-attack'))
+    expect(arrows).toHaveLength(2)
+    expect(arrows[0].getAttribute('data-arrow-from')).toBe('alice-att')
+    expect(arrows[0].getAttribute('data-arrow-to')).toBe('p-bob')
+    expect(arrows[1].getAttribute('data-arrow-from')).toBe('bob-att')
+    expect(arrows[1].getAttribute('data-arrow-to')).toBe('p-carol')
+
+    unmount()
+    boardDiv.remove()
+  })
 })
