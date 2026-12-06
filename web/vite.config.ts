@@ -23,6 +23,10 @@ export default defineConfig(() => {
           target: 'https://web.xmage-nexus.com',
           changeOrigin: true,
         },
+        '/api': {
+          target: 'http://127.0.0.1:8788',
+          changeOrigin: true,
+        },
       },
     },
   }

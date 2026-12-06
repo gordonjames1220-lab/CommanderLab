@@ -184,9 +184,11 @@ describe('SetupWizard', () => {
     expect(isSetupDone()).toBe(false)
   })
 
-  it('hides public server presets and allows local + custom presets', () => {
+  it('LBY-3: hides public server presets, omits account password field, and allows local + custom presets', () => {
     render(<SetupWizard onClose={() => {}} />)
-    next(2)
+    next()
+    expect(screen.queryByTestId('setup-password')).toBeNull()
+    next()
     expect(screen.queryByTestId('setup-preset-official')).toBeNull()
     expect(screen.queryByTestId('setup-preset-xdhs')).toBeNull()
     expect(screen.getByTestId('setup-preset-local')).toBeTruthy()

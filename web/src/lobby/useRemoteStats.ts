@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchMatches, fetchRanking, StatsApiError, type MatchesResponse, type RankingFormat, type RankingResponse } from './statsApi'
+import { fetchGroupProfiles, fetchMatches, fetchRanking, StatsApiError, type GroupProfilesResponse, type MatchesResponse, type RankingFormat, type RankingResponse } from './statsApi'
 
 export const STATS_CACHE_TTL_MS = 30_000
 
@@ -74,4 +74,9 @@ export function useRemoteRanking(format: RankingFormat): RemoteState<RankingResp
 export function useRemoteMatches(limit: number): RemoteState<MatchesResponse> {
   const load = useCallback(() => fetchMatches(limit), [limit])
   return useCachedResource(`matches:${limit}`, load)
+}
+
+export function useRemoteGroupProfiles(): RemoteState<GroupProfilesResponse> {
+  const load = useCallback(() => fetchGroupProfiles(), [])
+  return useCachedResource('group-profiles', load)
 }

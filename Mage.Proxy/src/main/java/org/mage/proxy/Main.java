@@ -46,6 +46,7 @@ public class Main {
             stats.start();
             System.out.println("[proxy]   statistics API    : /api/ranking, /api/matches (session as " + StatsService.USERNAME + ")");
         }
+        System.out.println("[proxy]   profiles API      : /api/profiles, /api/profile, /api/profile/sync (" + config.getProfilesDir() + ")");
 
         startHttpServer(config, gateway, stats);
 
@@ -77,19 +78,31 @@ public class Main {
         server.createContext("/health", exchange -> serveHealth(exchange, true));
         server.createContext("/ready", exchange -> serveHealth(exchange, false));
         StatsApi.Source source = stats != null ? stats : StatsApi.UNAVAILABLE;
-        server.createContext("/api/", exchange -> serveStats(exchange, source, config.getAllowedOrigins()));
+        server.createContext("/api/", exchange -> serveApi(exchange, source, gateway.profileStore(), config.getAllowedOrigins()));
         if (!config.getAdminToken().isEmpty()) {
             server.createContext("/admin/status", exchange -> serveAdmin(exchange, gateway, config.getAdminToken()));
         }
         server.start();
     }
 
-    /** The public statistics API: routing and CORS live in {@link StatsApi}, this only writes the result. */
-    private static void serveStats(HttpExchange exchange, StatsApi.Source source, java.util.Set<String> allowedOrigins) {
+    /** Routes /api/* requests to ProfileApi (profiles/decks/history) or StatsApi (ranking/matches). */
+    private static void serveApi(HttpExchange exchange, StatsApi.Source source, ProfileStore profiles,
+                                 java.util.Set<String> allowedOrigins) {
         try {
             java.net.URI uri = exchange.getRequestURI();
-            StatsApi.Response response = StatsApi.handle(exchange.getRequestMethod(), uri.getPath(),
-                    uri.getRawQuery(), exchange.getRequestHeaders().getFirst("Origin"), allowedOrigins, source);
+            String path = uri.getPath();
+            String origin = exchange.getRequestHeaders().getFirst("Origin");
+            StatsApi.Response response;
+            if (ProfileApi.handlesPath(path)) {
+                String body = "POST".equalsIgnoreCase(exchange.getRequestMethod())
+                        ? readBoundedBody(exchange.getRequestBody(), ProfileApi.MAX_BODY_BYTES)
+                        : null;
+                response = ProfileApi.handle(exchange.getRequestMethod(), path, uri.getRawQuery(),
+                        body, origin, allowedOrigins, profiles);
+            } else {
+                response = StatsApi.handle(exchange.getRequestMethod(), path, uri.getRawQuery(),
+                        origin, allowedOrigins, source);
+            }
             for (java.util.Map.Entry<String, String> header : response.headers.entrySet()) {
                 exchange.getResponseHeaders().add(header.getKey(), header.getValue());
             }
@@ -105,6 +118,24 @@ public class Main {
         } finally {
             exchange.close();
         }
+    }
+
+    private static String readBoundedBody(java.io.InputStream in, int maxBytes) throws IOException {
+        if (in == null) {
+            return "";
+        }
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int total = 0;
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            total += n;
+            if (total > maxBytes) {
+                return "";
+            }
+            bos.write(buf, 0, n);
+        }
+        return new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
     }
 
     /**

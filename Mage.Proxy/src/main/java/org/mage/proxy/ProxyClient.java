@@ -786,6 +786,20 @@ public class ProxyClient implements MageClient, CommandContext {
         return config.isSimEnabled();
     }
 
+    @Override
+    public ProfileStore profileStore() {
+        return gateway.profileStore();
+    }
+
+    @Override
+    public String profileUsername() {
+        if (activityUser != null && !activityUser.trim().isEmpty()) {
+            return activityUser;
+        }
+        Connection live = lastConnection;
+        return live == null ? null : live.getUsername();
+    }
+
     /** Aviso no fatal a la web (p.ej. un asiento SIM no pudo unirse). */
     private void broadcastError(String message) {
         JsonObject ev = new JsonObject();
@@ -1048,7 +1062,8 @@ public class ProxyClient implements MageClient, CommandContext {
                             || TableCommands.handle(action, conn, requestId, args, this)
                             || TournamentCommands.handle(action, conn, requestId, args, this)
                             || GameCommands.handle(action, conn, requestId, args, this)
-                            || OnlineDeckCommands.handle(action, conn, requestId, args, this);
+                            || OnlineDeckCommands.handle(action, conn, requestId, args, this)
+                            || ProfileCommands.handle(action, conn, requestId, args, this);
                     if (!handled) {
                         gateway.send(conn, ProxyProtocol.resultJson(action, requestId, false, ProxyProtocol.ERR_UNKNOWN_ACTION, "Unknown action: " + action));
                     }

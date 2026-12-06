@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Button from '../ui/Button'
 import Select from '../ui/Select'
 import { useTranslation } from '../i18n'
@@ -81,7 +81,6 @@ export default function SetupWizard({ onClose }: { onClose: () => void }) {
   const { t, lang } = useTranslation()
   const [step, setStep] = useState(0)
   const [username, setUsername] = useState(() => loadConn()?.username ?? (import.meta.env.DEV ? 'player1' : ''))
-  const [password, setPassword] = useState(() => loadConn()?.password ?? (import.meta.env.DEV ? 'password' : ''))
   const [flagName, setFlagName] = useState(() => loadConn()?.flagName ?? guessDefaultFlag())
   const [avatarId, setAvatarId] = useState(() => loadConn()?.avatarId ?? 10)
   const [showAvatarPicker, setShowAvatarPicker] = useState(false)
@@ -91,14 +90,7 @@ export default function SetupWizard({ onClose }: { onClose: () => void }) {
 
   const stepId = STEPS[step]
   const isLast = stepId === 'done'
-  // U4-2: el servidor público (beta) no usa contraseñas; el campo se
-  // deshabilita, se limpia y no viaja en la conexión guardada.
-  const passwordDisabledOnBeta = server.serverHost.trim() === 'beta.xmage.today'
   const customPortsValid = parsePort(server.proxyPort) !== null && parsePort(server.port) !== null
-
-  useEffect(() => {
-    if (passwordDisabledOnBeta && password) setPassword('')
-  }, [passwordDisabledOnBeta, password])
 
   const goNext = () => {
     if (stepId === 'identity' && !username.trim()) {
@@ -119,7 +111,7 @@ export default function SetupWizard({ onClose }: { onClose: () => void }) {
     serverHost: server.serverHost.trim() || server.proxyHost.trim() || 'localhost',
     port: parsePort(server.port) ?? 17171,
     username: username.trim(),
-    password: passwordDisabledOnBeta ? '' : password,
+    password: '',
     flagName,
     avatarId,
   })
@@ -196,14 +188,6 @@ export default function SetupWizard({ onClose }: { onClose: () => void }) {
                   error={identityError && <span data-testid="setup-username-error">{t('setup', 'username_required')}</span>}
                 >
                   <input value={username} onChange={(e) => { setUsername(e.target.value); setIdentityError(false) }} maxLength={14} required aria-invalid={identityError || undefined} data-testid="setup-username" autoComplete="username" />
-                </Field>
-                <Field
-                  className="setup-field"
-                  label={t('login', 'password')}
-                  hint={passwordDisabledOnBeta && t('login', 'password_disabled_beta')}
-                  hintTone="warn"
-                >
-                  <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" autoComplete="current-password" disabled={passwordDisabledOnBeta} data-testid="setup-password" />
                 </Field>
                 <Field className="setup-field" label={t('login', 'flag')}>
                   <Select

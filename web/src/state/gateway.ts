@@ -8,6 +8,7 @@ import { resetGameEventOrder } from './gameUtils'
 import { t } from '../i18n'
 import { versionMismatchOf, type VersionMismatch } from '../net/versionMismatch'
 import { cancelTournamentPanelJoin } from './events/tournament'
+import { syncProfileOnConnect } from '../system/profileSync'
 import type { ProxyMessage, ServerLinkEnvelope } from '../net/types'
 
 let gateway: Gateway | null = null
@@ -86,6 +87,7 @@ async function relogin(g: Gateway, conn: ConnectionInfo, attempt: number, epoch:
       return
     }
     pushServerPreferences()
+    void syncProfileOnConnect({ username: conn.username, flagName: conn.flagName, avatarId: conn.avatarId })
     restoreLimited()
     resumeActiveGame()
     return
@@ -340,6 +342,7 @@ async function runConnect(
     setState({ phase: 'lobby', connecting: false, error: null, conn })
     saveConn(conn)
     pushServerPreferences()
+    void syncProfileOnConnect({ username, flagName, avatarId })
     if (isResumed(res.data)) addLog('conexión', 'recarga: eventos perdidos reproducidos desde el proxy')
     // the replay carries what happened meanwhile, but this page has no board: rejoin for the state + prompt
     restoreLimited()

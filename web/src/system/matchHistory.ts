@@ -1,4 +1,5 @@
 import { createKeyedIdbStore, createMemoryKeyedStore, type KeyedStore } from './keyedStore'
+import { matchSyncBridge } from './syncBridge'
 
 export type MatchResult = 'win' | 'loss'
 
@@ -7,6 +8,7 @@ export interface MatchRecord {
   endedAt: number
   gameId: string | null
   deckName: string | null
+  commander?: string | null
   format: string | null
   opponents: string[]
   result: MatchResult
@@ -46,12 +48,14 @@ export class MatchHistoryStore {
     if (gameKey && keys.some((k) => k.endsWith(`_${gameKey}`))) return null
     const record: MatchRecord = { ...input, id: `${input.endedAt}_${gameKey ?? 'nogame'}` }
     await backend.set(record.id, record)
+    matchSyncBridge.onAdd?.(record)
     return record
   }
 
   async clear(): Promise<void> {
     const backend = await this.getBackend()
     for (const key of await backend.keys()) await backend.del(key)
+    matchSyncBridge.onClear?.(Date.now())
   }
 }
 

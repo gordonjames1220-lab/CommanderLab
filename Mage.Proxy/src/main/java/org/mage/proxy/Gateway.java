@@ -82,15 +82,22 @@ public class Gateway extends WebSocketServer {
         super(new InetSocketAddress(config.getBindAddress(), port), drafts());
         this.config = config;
         this.simRoster = SimRoster.fromConfig(config);
+        this.profileStore = ProfileStore.fromConfig(config);
         this.reportQuotas = new ReportSink.Quotas(config);
         setReuseAddr(true);
     }
 
     private final SimRoster simRoster;
+    private final ProfileStore profileStore;
     private final ReportSink.Quotas reportQuotas;
 
     ReportSink.Quotas reportQuotas() {
         return reportQuotas;
+    }
+
+    /** Per-username persistent profiles, decks, and match history on this proxy host. */
+    public ProfileStore profileStore() {
+        return profileStore;
     }
     private final java.util.concurrent.ScheduledExecutorService rosterTimer =
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
@@ -536,7 +543,8 @@ public class Gateway extends WebSocketServer {
             }
             String h = host.toLowerCase(Locale.ROOT);
             return h.equals("localhost") || h.equals("127.0.0.1") || h.equals("::1")
-                    || h.equals("tauri.localhost") || h.equals("ipc.localhost");
+                    || h.equals("tauri.localhost") || h.equals("ipc.localhost")
+                    || h.startsWith("100.") || h.startsWith("192.168.") || h.startsWith("10.");
         } catch (Exception ex) {
             return false;
         }

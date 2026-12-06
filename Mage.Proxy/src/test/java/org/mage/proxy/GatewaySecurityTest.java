@@ -42,6 +42,16 @@ class GatewaySecurityTest {
     }
 
     @Test
+    void allowsTailscaleAndLanOriginsWhenUnrestricted() {
+        Gateway gateway = new Gateway(Config.parse(new String[0]), 0);
+
+        assertTrue(gateway.originAllowed("http://100.88.183.66:5173"));
+        assertTrue(gateway.originAllowed("http://192.168.1.50:5173"));
+        assertTrue(gateway.originAllowed("http://10.0.0.5:5173"));
+        assertFalse(gateway.originAllowed("http://198.51.100.9:5173"));
+    }
+
+    @Test
     void explicitOriginsReplaceTheDefaultPolicy() {
         Config config = Config.parse(new String[]{"--allowedOrigins", "https://client.example"});
         Gateway gateway = new Gateway(config, 0);

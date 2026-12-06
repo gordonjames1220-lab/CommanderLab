@@ -32,7 +32,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self' ipc: http://ipc.localhost http://100.88.183.66:5173 https:; img-src 'self' asset: https://*.scryfall.io data: blob:; connect-src 'self' ipc: http://ipc.localhost ws: wss: http://100.88.183.66:8787 http://100.88.183.66:5173 https://api.scryfall.com https://api.github.com https://json.edhrec.com https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self' ipc: http://ipc.localhost http://100.88.183.66:5173 https:; img-src 'self' asset: https://*.scryfall.io data: blob:; connect-src 'self' ipc: http://ipc.localhost ws: wss: http://100.88.183.66:8787 http://100.88.183.66:8788 http://100.88.183.66:5173 https://api.scryfall.com https://api.github.com https://json.edhrec.com https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self' 'unsafe-inline'"
     }
   },
   "plugins": {

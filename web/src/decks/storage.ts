@@ -1,5 +1,6 @@
 import { createStore, get as idbGet, set as idbSet, del as idbDel, keys as idbKeys } from 'idb-keyval'
 import { CUSTOM_DECKS_STORAGE_KEY, loadSavedCustomDecks, type Deck } from '../lobby/decks'
+import { deckSyncBridge } from '../system/syncBridge'
 import type { DeckV2 } from './types'
 
 const IDB_DB_NAME = 'mage-nexus'
@@ -255,6 +256,7 @@ class IdbDeckStorage implements DeckStorage {
     if (isIdbAvailable()) {
       try {
         await idbPut(toSave)
+        deckSyncBridge.onPut?.(toSave)
         return
       } catch {}
     }
@@ -263,6 +265,7 @@ class IdbDeckStorage implements DeckStorage {
     if (idx >= 0) all[idx] = toSave
     else all.unshift(toSave)
     lsSaveAll(all)
+    deckSyncBridge.onPut?.(toSave)
   }
   async del(id: string): Promise<void> {
     if (isIdbAvailable()) {
@@ -270,6 +273,7 @@ class IdbDeckStorage implements DeckStorage {
     }
     const all = lsList().filter((d) => d.id !== id)
     try { lsSaveAll(all) } catch {}
+    deckSyncBridge.onDel?.(id)
   }
   async count(): Promise<number> {
     const all = await this.list()

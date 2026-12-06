@@ -35,6 +35,7 @@ import { activeSkipOf } from '../../game/skips'
 interface GameMeta {
   gameId: string
   deckName: string | null
+  commander: string | null
   format: string | null
 }
 
@@ -46,7 +47,9 @@ function rememberGameStart(gameId: string, game: GameView): void {
   if (!me) return
   const tables = getState().lobby?.tables ?? []
   const table = tables.find((t) => t.games?.includes(gameId)) ?? tables.find((t) => t.seats?.some((seat) => seat.playerName === me.name))
-  gameMeta = { gameId, deckName: getState().myDeck?.name ?? null, format: table?.deckType || null }
+  const deck = getState().myDeck
+  const commander = deck?.commanders?.[0]?.cardName ?? null
+  gameMeta = { gameId, deckName: deck?.name ?? null, commander, format: table?.deckType || null }
 }
 
 function recordMatch(winnerName: string | undefined, gameId: string | null): void {
@@ -60,6 +63,7 @@ function recordMatch(winnerName: string | undefined, gameId: string | null): voi
         endedAt: Date.now(),
         gameId: gameId ?? meta?.gameId ?? null,
         deckName: meta?.deckName ?? null,
+        commander: meta?.commander ?? null,
         format: meta?.format ?? null,
         opponents: (game.players ?? []).filter((p) => !p.controlled).map((p) => p.name),
         result: winnerName === me.name ? 'win' : 'loss',

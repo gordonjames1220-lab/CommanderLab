@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { META_DECK_CATALOG } from './metaDeckCatalog'
-import { archidektExcludedCategories, archidektFormat, fetchArchidektDeck, fetchMoxfieldDeck, loadDeckFromOnlineSource } from './onlineDeckService'
+import { archidektExcludedCategories, archidektFormat, deleteServerDeck, fetchArchidektDeck, fetchMoxfieldDeck, loadDeckFromOnlineSource, loadServerDecks, saveServerDeck, syncServerProfileDecks } from './onlineDeckService'
+import * as commands from '../net/commands'
 import archidektRealDeck from './__fixtures__/archidekt-deck-15000794.json'
 import { fetchOnlineDeckJson } from '../net/commands'
 
@@ -167,5 +168,29 @@ Deck
     mockedFetchOnlineDeckJson.mockRejectedValueOnce(new Error('gateway no inicializado'))
     const deck = await fetchMoxfieldDeck('https://moxfield.com/decks/abc')
     expect(deck).toBeNull()
+  })
+
+  it('delegates server profile deck list, save, delete, and sync via commands', async () => {
+    const deck = {
+      id: 'srv-1',
+      name: 'Yuriko',
+      format: 'Commander' as const,
+      colors: ['U' as const, 'B' as const],
+      cards: [{ cardName: 'Island', setCode: 'LEA', cardNumber: '288', amount: 99 }],
+      sideboard: [],
+      favorite: false,
+      createdAt: 1,
+      updatedAt: 2,
+      source: 'custom' as const,
+    }
+    vi.spyOn(commands, 'profileGet').mockResolvedValueOnce({ username: 'alice', decks: [deck] })
+    vi.spyOn(commands, 'profilePutDeck').mockResolvedValueOnce(true)
+    vi.spyOn(commands, 'profileDeleteDeck').mockResolvedValueOnce(true)
+    vi.spyOn(commands, 'profileSync').mockResolvedValueOnce({ username: 'alice', decks: [deck] })
+
+    expect(await loadServerDecks()).toEqual([deck])
+    expect(await saveServerDeck(deck)).toBe(true)
+    expect(await deleteServerDeck('srv-1', 50)).toBe(true)
+    expect(await syncServerProfileDecks([deck])).toEqual([deck])
   })
 })

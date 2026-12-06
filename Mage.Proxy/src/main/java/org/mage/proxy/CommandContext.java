@@ -47,4 +47,14 @@ interface CommandContext {
 
     /** Whether the dev-only proxy SIM bots are enabled ({@code --sim on}). */
     boolean simEnabled();
+
+    /** Shared per-username profile, deck, and match-history store on the proxy host. */
+    default ProfileStore profileStore() {
+        return new ProfileStore(null);
+    }
+
+    /** Authenticated username of the active connection, or null when not connected. */
+    default String profileUsername() {
+        return null;
+    }
 }

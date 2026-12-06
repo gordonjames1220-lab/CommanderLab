@@ -481,3 +481,74 @@ export async function sendReport(draft: DraftReport): Promise<{ ok: boolean; ack
   const res = await getGateway().send<ReportAck>('report_issue', { ...draft.wire })
   return { ok: res.ok, ack: res.data ?? {}, error: res.error }
 }
+
+export interface ProfileAppearance {
+  flagName?: string
+  avatarId?: number
+}
+
+export interface ServerProfileSnapshot {
+  schema?: number
+  username: string
+  displayName?: string
+  updatedAt?: number
+  profile?: ProfileAppearance
+  decks?: import('../decks/types').DeckV2[]
+  deletedDeckIds?: Record<string, number>
+  matches?: import('../system/matchHistory').MatchRecord[]
+  statsClearedAt?: number
+}
+
+export interface ProfileLeaderboardEntry {
+  username: string
+  displayName: string
+  flagName?: string
+  avatarId?: number
+  games: number
+  wins: number
+  losses: number
+  winRate: number
+  deckCount: number
+  lastPlayedAt?: number
+}
+
+export async function profileGet(): Promise<ServerProfileSnapshot | null> {
+  const res = await getGateway().send<ServerProfileSnapshot>('profileGet')
+  return res.ok && res.data ? res.data : null
+}
+
+export async function profileSync(patch: {
+  profile?: ProfileAppearance
+  decks?: import('../decks/types').DeckV2[]
+  deletedDeckIds?: Record<string, number>
+  matches?: import('../system/matchHistory').MatchRecord[]
+  statsClearedAt?: number
+}): Promise<ServerProfileSnapshot | null> {
+  const res = await getGateway().send<ServerProfileSnapshot>('profileSync', patch)
+  return res.ok && res.data ? res.data : null
+}
+
+export async function profilePutDeck(deck: import('../decks/types').DeckV2): Promise<boolean> {
+  const res = await getGateway().send('profilePutDeck', { deck })
+  return res.ok
+}
+
+export async function profileDeleteDeck(deckId: string, deletedAt = Date.now()): Promise<boolean> {
+  const res = await getGateway().send('profileDeleteDeck', { deckId, deletedAt })
+  return res.ok
+}
+
+export async function profileAddMatch(match: import('../system/matchHistory').MatchRecord): Promise<boolean> {
+  const res = await getGateway().send('profileAddMatch', { match })
+  return res.ok
+}
+
+export async function profileClearMatches(clearedAt = Date.now()): Promise<boolean> {
+  const res = await getGateway().send('profileClearMatches', { clearedAt })
+  return res.ok
+}
+
+export async function profileLeaderboard(): Promise<ProfileLeaderboardEntry[]> {
+  const res = await getGateway().send<{ profiles?: ProfileLeaderboardEntry[] }>('profileLeaderboard')
+  return res.ok && Array.isArray(res.data?.profiles) ? res.data.profiles : []
+}

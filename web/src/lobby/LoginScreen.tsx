@@ -17,6 +17,8 @@ import { SETUP_CONN_EVENT, openSetupWizard } from '../setup/setupFlag'
 import { parseAutoConnect } from './autoConnect'
 import { DESKTOP_CONFIG_EVENT, isLoopbackHost, resolveDefaultEndpoints } from './defaultEndpoints'
 import { PUBLIC_RANKING_HASH } from './publicRankingRoute'
+import { fetchHttpProfileLeaderboard } from '../system/profileSync'
+import type { ProfileLeaderboardEntry } from '../net/commands'
 import type { ConnectionInfo } from '../state/persistence'
 import ManaPips from './ManaPips'
 import { usePointerVars } from './usePointerVars'
@@ -80,7 +82,6 @@ export default function LoginScreen() {
   const [serverHost, setServerHost] = useState(initialDefaults.serverHost)
   const [port, setPort] = useState(initialDefaults.serverPort)
   const [username, setUsername] = useState(import.meta.env.DEV ? 'player1' : '')
-  const [password, setPassword] = useState(import.meta.env.DEV ? 'password' : '')
   const [flagName, setFlagName] = useState(() => loadConn()?.flagName ?? guessDefaultFlag())
   const [avatarId, setAvatarId] = useState(10)
   const [showAvatarPicker, setShowAvatarPicker] = useState(false)
@@ -91,6 +92,7 @@ export default function LoginScreen() {
     presetOf(initialDefaults.serverHost, initialDefaults.serverHost),
   )
   const [customOpen, setCustomOpen] = useState(false)
+  const [savedProfiles, setSavedProfiles] = useState<ProfileLeaderboardEntry[]>([])
   const wrapRef = useRef<HTMLDivElement>(null)
   const avatarRef = useRef<HTMLDivElement>(null)
   const submitRef = useRef<HTMLButtonElement>(null)
@@ -152,7 +154,6 @@ export default function LoginScreen() {
       setServerHost(conn.serverHost)
       setPort(String(conn.port))
       setUsername(conn.username)
-      setPassword(conn.password)
       if (conn.flagName) setFlagName(conn.flagName)
       if (conn.avatarId) setAvatarId(conn.avatarId)
       const nextPreset = presetOf(conn.serverHost, defaults.serverHost)
@@ -182,14 +183,18 @@ export default function LoginScreen() {
   }
 
   const busy = phase === 'connecting'
-  // U4-2: el servidor público (beta) no comprueba contraseñas (authenticationActivated=false):
-  // el campo se deshabilita y no se envía nada.
-  const passwordDisabledOnBeta = serverHost.trim() === 'beta.xmage.today'
-  const passwordValue = passwordDisabledOnBeta ? '' : password
 
   useEffect(() => {
-    if (passwordDisabledOnBeta && password) setPassword('')
-  }, [passwordDisabledOnBeta, password])
+    if (isLoopbackHost(proxyHost)) {
+      setSavedProfiles([])
+      return
+    }
+    let cancelled = false
+    void fetchHttpProfileLeaderboard(proxyHost).then((profiles) => {
+      if (!cancelled) setSavedProfiles(profiles.slice(0, 8))
+    })
+    return () => { cancelled = true }
+  }, [proxyHost])
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -212,7 +217,7 @@ export default function LoginScreen() {
       serverHost.trim() || proxyHost.trim(),
       serverPort,
       username.trim(),
-      passwordValue,
+      '',
       flagName,
       avatarId,
     )
@@ -309,19 +314,34 @@ export default function LoginScreen() {
                   />
                 </Field>
               </div>
-              <Field label={t('login.password')} hint={passwordDisabledOnBeta && t('login', 'password_disabled_beta')} hintTone="warn">
-                <input
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  type="password"
-                  placeholder={t('login.password')}
-                  autoComplete="current-password"
-                  disabled={passwordDisabledOnBeta}
-                  data-testid="login-password"
-                />
-              </Field>
+              <p className="login-no-password-hint" data-testid="login-no-password-hint">
+                {t('login', 'no_password_hint')}
+              </p>
             </div>
           </div>
+
+          {savedProfiles.length > 0 && (
+            <div className="login-profiles-bar" data-testid="login-profile-chips">
+              <span className="login-profiles-label">{t('login', 'profiles_quick_pick')}</span>
+              <div className="login-profiles-chips">
+                {savedProfiles.map((p) => (
+                  <button
+                    key={p.username}
+                    type="button"
+                    className={`login-profile-chip ${username.trim().toLowerCase() === p.username ? 'is-selected' : ''}`}
+                    onClick={() => {
+                      setUsername(p.displayName || p.username)
+                      if (p.flagName) setFlagName(p.flagName)
+                      if (p.avatarId != null) setAvatarId(p.avatarId)
+                    }}
+                  >
+                    <AvatarImage avatarId={p.avatarId} username={p.displayName || p.username} size="small" />
+                    <span>{p.displayName || p.username}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
   
           {/* Optional Custom Network Connection Box */}
           <details

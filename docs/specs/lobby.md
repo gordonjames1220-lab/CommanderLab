@@ -33,18 +33,17 @@ test or script that generates longer names fails in fake mode too.
 - Guard: none yet (`maxLength={14}` in `LoginScreen.tsx` and `SetupWizard.tsx` and the check in
   `fixtures/fakeCore.ts` exist, but no test asserts the cap)
 
-### LBY-3 · On the public server the account password is off; table passwords still work
-When the target server is `beta.xmage.today`, the account password field of the login screen
-and of the setup wizard is disabled with a note, emptied, and never sent. Table passwords are not
-affected: creating a private table and joining one keep a working password field there, and the
-password travels with `createTable` and `joinTable`.
+### LBY-3 · Account login is password-free; table passwords still work
+The login screen (`LoginScreen.tsx`) and the setup wizard (`SetupWizard.tsx`) omit any account
+password input and always send an empty password (`''`). Table passwords are not affected:
+creating a private table and joining one keep a working password field there, and the password
+travels with `createTable` and `joinTable`.
 
-- Why: the public server runs with `authenticationActivated=false` and ignores account passwords
-  (`2a64edb91f`). The same disable was applied to table passwords (`dfa2fbe3b4`) and reverted on
-  2026-09-20 (`web/COMPONENT_PARITY.md` U3/U4): the engine always checks a table password
-  (`TableController.joinTable`, `Wrong password.`), verified live with a private table on beta.
+- Why: private CommanderLab servers and `beta.xmage.today` run without per-account passwords
+  (`authenticationActivated=false`, `2a64edb91f`), and CommanderLab keys server-side player
+  profiles directly by normalized username. Table passwords are still checked by the engine
+  (`TableController.joinTable`, `Wrong password.`), verified live with a private table.
 - Guard: `src/setup/SetupWizard.test.tsx` · `src/lobby/CreateTableDialog.test.tsx` · `src/lobby/JoinTableDialog.test.tsx`
-  (the login screen's own disable is not asserted)
 
 ### LBY-4 · The table list sorts like the desktop client and filters further
 By default the list shows the player's own unfinished tables first, then tables with a free
@@ -193,14 +192,11 @@ width it moves under the card instead of beside it, centred with it. It does not
   (`LoginScreen.tsx`) and needs no translation per name.
 - Guard: `src/lobby/LoginScreen.test.tsx`
 
-### LBY-17 · The account password is never saved on the device
-The login screen and the saved connection keep the server, the proxy and the username, never the
-account password. Reopening the client leaves the password field empty, and the saved connection
-record has no password field at all. A reload comes back without it: the reconnect names the stream
-id the proxy gave that login, and the proxy accepts that id as proof of the login while it still holds
-the session (`ProxyClient.resumesStream`, `ProxyClientStreamTest`). Once the session has ended, the
-login asks for the password again. Table passwords (LBY-3, LBY-10) are unaffected: they are typed per
-table and never stored.
+### LBY-17 · Account passwords are never stored on the device
+The login screen (`LoginScreen.tsx`) has no password field, any legacy password field read from
+saved connections (`mage-web-connection`) is scrubbed on save/load, and reload restores via stream
+id without storing credentials. Table passwords (LBY-3, LBY-10) are unaffected: they are typed
+per table and never stored.
 
 - Why: the saved connection (`mage-web-connection`) was written with the password in plain text, so any
   reader of the browser's storage could take the account. The review of 2026-10-25 flagged it as a

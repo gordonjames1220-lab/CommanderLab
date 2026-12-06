@@ -3,7 +3,7 @@ import type { DeckFormat, DeckV2 } from './types'
 import { makeDeckId } from './types'
 import { parseAnyDeck } from './parseDck'
 import { t } from '../i18n'
-import { fetchOnlineDeckJson } from '../net/commands'
+import { fetchOnlineDeckJson, profileDeleteDeck, profileGet, profilePutDeck, profileSync } from '../net/commands'
 
 /**
  * El fetch a Moxfield/Archidekt corre en el proxy (Java), no en el navegador:
@@ -279,4 +279,42 @@ export async function loadDeckFromOnlineSource(input: string, customName?: strin
   }
 
   return null
+}
+
+/** Loads the logged-in user's saved decks from the CommanderLab proxy profile store. */
+export async function loadServerDecks(): Promise<DeckV2[]> {
+  try {
+    const snap = await profileGet()
+    return Array.isArray(snap?.decks) ? snap.decks : []
+  } catch {
+    return []
+  }
+}
+
+/** Persists a deck to the logged-in user's server profile cleanly. */
+export async function saveServerDeck(deck: DeckV2): Promise<boolean> {
+  try {
+    return await profilePutDeck(deck)
+  } catch {
+    return false
+  }
+}
+
+/** Removes a deck (with tombstone) from the logged-in user's server profile cleanly. */
+export async function deleteServerDeck(deckId: string, deletedAt = Date.now()): Promise<boolean> {
+  try {
+    return await profileDeleteDeck(deckId, deletedAt)
+  } catch {
+    return false
+  }
+}
+
+/** Merges a batch of local decks into the logged-in user's server profile and returns the merged list. */
+export async function syncServerProfileDecks(decks: DeckV2[]): Promise<DeckV2[] | null> {
+  try {
+    const snap = await profileSync({ decks })
+    return Array.isArray(snap?.decks) ? snap.decks : null
+  } catch {
+    return null
+  }
 }

@@ -250,4 +250,32 @@ public class Config {
         }
         return new java.io.File(System.getProperty("java.io.tmpdir"), "mage-proxy-restore-" + getWsPort() + ".json").getPath();
     }
+
+    /**
+     * Directory that keeps per-username CommanderLab profiles (avatar/flag, saved decks,
+     * and match win history) on disk ("none" uses memory-only storage for tests).
+     */
+    public static final String DEFAULT_PROFILES_DIR = "data/profiles";
+
+    public String getProfilesDir() {
+        String raw = get("profilesDir", "");
+        if ("none".equalsIgnoreCase(raw)) {
+            return "";
+        }
+        if (!raw.isEmpty()) {
+            return raw;
+        }
+        String env = System.getenv("COMMANDERLAB_PROFILES_DIR");
+        if (env != null && !env.trim().isEmpty()) {
+            return env.trim();
+        }
+        // scripts/dev.mjs runs with cwd=Mage.Proxy, while systemd units often run at repo root:
+        // resolve both cleanly to <repo>/data/profiles.
+        java.io.File cwd = new java.io.File(".");
+        java.io.File parentWeb = new java.io.File(cwd, "../web");
+        if (parentWeb.isDirectory()) {
+            return "../" + DEFAULT_PROFILES_DIR;
+        }
+        return DEFAULT_PROFILES_DIR;
+    }
 }

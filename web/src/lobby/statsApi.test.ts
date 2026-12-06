@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { fetchRanking, fetchMatches, StatsApiError, STATS_TIMEOUT_MS } from './statsApi'
+import { fetchGroupProfiles, fetchMatches, fetchPlayerProfile, fetchRanking, StatsApiError, STATS_TIMEOUT_MS, syncPlayerProfile } from './statsApi'
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -134,6 +134,27 @@ describe('statsApi', () => {
       const err = await fetchMatches(10).catch((e: unknown) => e)
 
       expect(err).toMatchObject({ code: 'bad_format', status: 400 })
+    })
+  })
+
+  describe('group & player profiles API', () => {
+    it('fetches group profiles, single player profile, and syncs profile changes', async () => {
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse(200, { updatedAt: 10, profiles: [{ username: 'alice', displayName: 'Alice', games: 2, wins: 2, losses: 0, winRate: 1, deckCount: 1 }] }))
+        .mockResolvedValueOnce(jsonResponse(200, { username: 'alice', displayName: 'Alice', decks: [], matches: [] }))
+        .mockResolvedValueOnce(jsonResponse(200, { username: 'alice', displayName: 'Alice', decks: [], matches: [] }))
+
+      const group = await fetchGroupProfiles()
+      expect(group.profiles).toHaveLength(1)
+      expect(String(fetchMock.mock.calls[0][0])).toBe('/api/profiles')
+
+      const profile = await fetchPlayerProfile('Alice')
+      expect(profile.username).toBe('alice')
+      expect(String(fetchMock.mock.calls[1][0])).toBe('/api/profile?username=Alice')
+
+      const synced = await syncPlayerProfile({ username: 'Alice', profile: { flagName: 'us' } })
+      expect(synced.username).toBe('alice')
+      expect(String(fetchMock.mock.calls[2][0])).toBe('/api/profile/sync')
     })
   })
 })

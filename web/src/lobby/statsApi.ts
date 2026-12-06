@@ -109,3 +109,52 @@ export async function fetchMatches(limit: number): Promise<MatchesResponse> {
   }
   return body as MatchesResponse
 }
+
+export interface GroupProfilesResponse {
+  updatedAt: number
+  profiles: import('../net/commands').ProfileLeaderboardEntry[]
+}
+
+export async function fetchGroupProfiles(): Promise<GroupProfilesResponse> {
+  const body = await getJson('/api/profiles', new URLSearchParams())
+  if (!body || typeof body !== 'object' || !('profiles' in body) || !Array.isArray(body.profiles)) {
+    throw new StatsApiError('bad_response', 200)
+  }
+  return body as GroupProfilesResponse
+}
+
+export async function fetchPlayerProfile(username: string): Promise<import('../net/commands').ServerProfileSnapshot> {
+  const body = await getJson('/api/profile', new URLSearchParams({ username }))
+  if (!body || typeof body !== 'object' || !('username' in body)) {
+    throw new StatsApiError('bad_response', 200)
+  }
+  return body as import('../net/commands').ServerProfileSnapshot
+}
+
+export async function syncPlayerProfile(
+  patch: Record<string, unknown> & { username: string },
+): Promise<import('../net/commands').ServerProfileSnapshot> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), STATS_TIMEOUT_MS)
+  try {
+    const res = await fetch(statsUrl('/api/profile/sync', new URLSearchParams()), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(patch),
+      signal: controller.signal,
+    })
+    const text = await res.text()
+    let body: unknown = null
+    try { body = JSON.parse(text) } catch { body = null }
+    if (!res.ok) throw new StatsApiError(errorCode(body) ?? 'http_error', res.status)
+    if (!body || typeof body !== 'object' || !('username' in body)) {
+      throw new StatsApiError('bad_response', 200)
+    }
+    return body as import('../net/commands').ServerProfileSnapshot
+  } catch (err) {
+    if (err instanceof StatsApiError) throw err
+    throw new StatsApiError(controller.signal.aborted ? 'timeout' : 'network', null)
+  } finally {
+    clearTimeout(timer)
+  }
+}

@@ -10,6 +10,7 @@ import { DeckBox, DeckBoxCreate } from './DeckBox'
 import { useDeckLegality } from './deckLegality'
 import { fetchCardJson } from '../cards/scryfallCards'
 import { getDeckStorage } from './storage'
+import { PROFILE_SYNCED_EVENT } from '../system/profileSync'
 import type { DeckV2 } from './types'
 import { MAX_DECKS, deckMainCount, isEmptyDraft, makeDeckId } from './types'
 import { ALL_FORMATS } from './formatRules'
@@ -94,6 +95,9 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
       await Promise.all(drafts.map((d) => storage.del(d.id)))
       await load()
     })()
+    const onSynced = () => { void load() }
+    window.addEventListener(PROFILE_SYNCED_EVENT, onSynced)
+    return () => window.removeEventListener(PROFILE_SYNCED_EVENT, onSynced)
   }, [])
 
   const selected = useMemo(() => decks.find((d) => d.id === selectedId) ?? null, [decks, selectedId])

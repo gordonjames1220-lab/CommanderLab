@@ -93,23 +93,16 @@ describe('LoginScreen saved connection', () => {
     vi.unstubAllEnvs()
   })
 
-  it('LBY-17: reopening with a saved connection leaves the password field empty', () => {
+  it('LBY-17: connects without a password field and scrubs legacy stored passwords', () => {
     vi.stubEnv('DEV', false)
     saveConn({ wsHost: 'localhost', proxyPort: 8787, serverHost: 'localhost', port: 17171, username: 'alice', password: 'secret' })
-    const { getByTestId, unmount } = render(<LoginScreen />)
-    expect((getByTestId('login-password') as HTMLInputElement).value).toBe('')
+    const { container, queryByTestId, getByTestId, unmount } = render(<LoginScreen />)
+    expect(queryByTestId('login-password')).toBeNull()
+    expect(getByTestId('login-no-password-hint')).not.toBeNull()
     expect(loadConn()?.password).toBe('')
+    fireEvent.submit(container.querySelector('form')!)
+    expect(doConnect).toHaveBeenCalledWith('localhost', 8787, 'localhost', 17171, 'alice', '', expect.anything(), expect.anything())
     unmount()
-  })
-
-  it('LBY-17: a password typed before leaving is not restored on remount', () => {
-    vi.stubEnv('DEV', false)
-    saveConn({ wsHost: 'localhost', proxyPort: 8787, serverHost: 'localhost', port: 17171, username: 'alice', password: 'secret' })
-    const first = render(<LoginScreen />)
-    fireEvent.change(first.getByTestId('login-password'), { target: { value: 'typed-later' } })
-    first.unmount()
-    const { getByTestId } = render(<LoginScreen />)
-    expect((getByTestId('login-password') as HTMLInputElement).value).toBe('')
   })
 })
 
@@ -148,9 +141,11 @@ describe('LoginScreen flag picker', () => {
       serverPort: 17171,
     }
     try {
-      const { container } = render(<LoginScreen />)
+      const { container, getByTestId, queryByTestId } = render(<LoginScreen />)
+      expect(getByTestId('login-no-password-hint')).not.toBeNull()
+      expect(queryByTestId('login-password')).toBeNull()
       fireEvent.submit(container.querySelector('form')!)
-      expect(doConnect).toHaveBeenCalledWith('100.88.183.66', 8787, '100.88.183.66', 17171, expect.any(String), expect.any(String), expect.anything(), expect.anything())
+      expect(doConnect).toHaveBeenCalledWith('100.88.183.66', 8787, '100.88.183.66', 17171, expect.any(String), '', expect.anything(), expect.anything())
     } finally {
       delete window.__COMMANDERLAB_DESKTOP__
       saveConn(null)
