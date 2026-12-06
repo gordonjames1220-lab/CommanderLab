@@ -67,7 +67,24 @@
 /* In full 2x2 pod mode (4 players), the human player is strictly in the
    bottom-left quadrant. HandBar is constrained to the left 50% so it never
    crosses the center divider and never covers the bottom-right opponent's
-   avatar/life total. */
+   avatar/life total. Reserve --hand-reserve above HandBar on the local seat so
+   PlayerInfoBar, SeatPhaseStopBar, seat-focus-<id>, and ResourceBar stay
+   completely unobstructed above the hand cards and lower viewport edge. */
+.pod-board:has(.hand-bar) .pod-cell--me > .player-zone {
+  padding-bottom: var(--hand-reserve, 0px);
+}
+
+.pod-board .pz-bottom-row {
+  z-index: 21;
+}
+
+.pod-board .seat-header-controls {
+  position: relative;
+  z-index: 22;
+  animation: none;
+  transition: none;
+}
+
 .pod-board .hand-bar {
   left: 0;
   right: auto;
@@ -201,6 +218,7 @@ html.fx-off .pod-board .board-zone[data-priority],
 html.fx-off .pod-cell > .pod-highlight-box,
 html.fx-off .pod-cell > .pod-highlight-badges,
 html.fx-off .pod-highlight-tag,
+html.fx-off .pod-board .seat-header-controls,
 html.fx-off .pod-board .seat-focus-btn,
 html.fx-off .pod-seat-switcher,
 html.fx-off .pod-focus-4box-btn,

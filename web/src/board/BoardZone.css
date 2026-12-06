@@ -74,6 +74,15 @@
   width: 100%;
 }
 
+.seat-header-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--sp-1);
+  flex-shrink: 0;
+  pointer-events: auto;
+}
+
 .zone-top .bz-status-row,
 .oz-top-row {
   align-items: flex-start !important;

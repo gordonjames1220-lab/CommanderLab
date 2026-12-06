@@ -618,42 +618,49 @@ export default function BoardZone({
         handView={portrait && handViewable ? { known: knownHandEntries.length, onOpen: () => setHandViewerOpen(true) } : undefined}
         pool={portrait && !compactPod && (effectiveControlled || oppFloating) ? <ResourceBar player={player} side={statusSide} poolOnly /> : undefined}
       />
-      {!statusOnly && !isPlayerOut(player) && (
-        <SeatPhaseStopBar player={player} compact={compactPod} isTurn={isTurn} />
-      )}
-      {seatFocus && (
-        <button
-          type="button"
-          data-testid={`seat-focus-${player.playerId}`}
-          className={`seat-focus-btn${seatFocus.focused ? ' is-focused' : ''}`}
-          aria-pressed={seatFocus.focused}
-          aria-label={seatFocus.focused
-            ? (seatFocus.hideShowAll ? t('board', 'pod_focus_4box') : t('board', 'seat_focus_all'))
-            : t('board', 'seat_focus')}
-          title={seatFocus.focused
-            ? (seatFocus.hideShowAll ? t('board', 'pod_focus_4box') : t('board', 'seat_focus_all'))
-            : t('board', 'seat_focus')}
-          onClick={(e) => {
-            e.stopPropagation()
-            seatFocus.onToggle()
-          }}
+      {((!statusOnly && !isPlayerOut(player)) || !!seatFocus) && (
+        <div
+          className="seat-header-controls"
+          data-testid={`seat-controls-${player.playerId}`}
         >
-          <Icon name={seatFocus.focused ? 'grid' : 'maximize'} size={12} />
-        </button>
-      )}
-      {seatFocus?.focused && !seatFocus.hideShowAll && (
-        <button
-          type="button"
-          data-testid="seat-focus-all"
-          className="seat-focus-all"
-          title={t('board', 'seat_focus_all')}
-          onClick={(e) => {
-            e.stopPropagation()
-            seatFocus.showAll()
-          }}
-        >
-          {t('board', 'seat_focus_all')}
-        </button>
+          {!statusOnly && !isPlayerOut(player) && (
+            <SeatPhaseStopBar player={player} compact={compactPod} isTurn={isTurn} />
+          )}
+          {seatFocus && (
+            <button
+              type="button"
+              data-testid={`seat-focus-${player.playerId}`}
+              className={`seat-focus-btn${seatFocus.focused ? ' is-focused' : ''}`}
+              aria-pressed={seatFocus.focused}
+              aria-label={seatFocus.focused
+                ? (seatFocus.hideShowAll ? t('board', 'pod_focus_4box') : t('board', 'seat_focus_all'))
+                : t('board', 'seat_focus')}
+              title={seatFocus.focused
+                ? (seatFocus.hideShowAll ? t('board', 'pod_focus_4box') : t('board', 'seat_focus_all'))
+                : t('board', 'seat_focus')}
+              onClick={(e) => {
+                e.stopPropagation()
+                seatFocus.onToggle()
+              }}
+            >
+              <Icon name={seatFocus.focused ? 'grid' : 'maximize'} size={12} />
+            </button>
+          )}
+          {seatFocus?.focused && !seatFocus.hideShowAll && (
+            <button
+              type="button"
+              data-testid="seat-focus-all"
+              className="seat-focus-all"
+              title={t('board', 'seat_focus_all')}
+              onClick={(e) => {
+                e.stopPropagation()
+                seatFocus.showAll()
+              }}
+            >
+              {t('board', 'seat_focus_all')}
+            </button>
+          )}
+        </div>
       )}
       {!statusOnly && showHand && (!portrait || handTargeted || effectiveControlled) && (
         <HandZone

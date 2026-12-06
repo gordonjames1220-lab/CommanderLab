@@ -1232,4 +1232,61 @@ describe('PodBoard', () => {
       setLanguage('es')
     }
   })
+
+  it('places local player focus button directly beside SeatPhaseStopBar inside seat-header-controls above HandBar clearance', () => {
+    setLanguage('en')
+    const game = makeGameView({
+      activePlayerId: 'p-alice',
+      myPlayerId: 'p-alice',
+      myHand: {
+        'h-1': makeCard({ id: 'h-1', name: 'Sol Ring', parentId: 'h-1' }),
+      },
+      players: [
+        makePlayer({ playerId: 'p-alice', name: 'Alice', controlled: true, isActive: true, commandList: [] }),
+        makePlayer({ playerId: 'p-bob', name: 'Bob', commandList: [] }),
+        makePlayer({ playerId: 'p-carol', name: 'Carol', commandList: [] }),
+        makePlayer({ playerId: 'p-dave', name: 'Dave', commandList: [] }),
+      ],
+    })
+
+    const { getByTestId, queryByTestId, unmount } = render(<PodBoard game={game} />)
+
+    // Local player's focus button sits immediately next to their phase stop bar inside the same non-wrapping group
+    const aliceControls = getByTestId('seat-controls-p-alice')
+    const aliceStops = getByTestId('seat-phase-stops-p-alice')
+    const aliceFocusBtn = getByTestId('seat-focus-p-alice')
+    expect(aliceControls.closest('.pz-bottom-row')).not.toBeNull()
+    expect(aliceStops.parentElement).toBe(aliceControls)
+    expect(aliceFocusBtn.parentElement).toBe(aliceControls)
+    expect(aliceStops.nextElementSibling).toBe(aliceFocusBtn)
+    expect(aliceFocusBtn.getAttribute('aria-label')).toBe('Focus this board')
+
+    // Opponent focus buttons share the exact same grouping right beside each opponent's SeatPhaseStopBar
+    for (const oppId of ['p-bob', 'p-carol', 'p-dave']) {
+      expect(getByTestId(`seat-phase-stops-${oppId}`).nextElementSibling).toBe(getByTestId(`seat-focus-${oppId}`))
+    }
+
+    // CSS reserves --hand-reserve on the local player quadrant in 4-box & focused Pod views and layers controls above HandBar
+    const twoHeadedCss = readFileSync(join(process.cwd(), 'src/board/TwoHeadedBoard.css'), 'utf8')
+    expect(twoHeadedCss).toContain('.pod-board:has(.hand-bar) .pod-cell--me > .player-zone')
+    expect(twoHeadedCss).toContain('padding-bottom: var(--hand-reserve, 0px)')
+    expect(twoHeadedCss).toContain('.pod-board .seat-header-controls')
+    const boardZoneCss = readFileSync(join(process.cwd(), 'src/board/BoardZone.css'), 'utf8')
+    expect(boardZoneCss).toContain('.seat-header-controls')
+    expect(boardZoneCss).toContain('flex-wrap: nowrap')
+
+    // Clicking local focus button focuses Alice; interacting with local 3-state phase stops still works cleanly
+    fireEvent.click(aliceFocusBtn)
+    expect(getByTestId('pod-quadrant-p-alice').classList.contains('pod-cell--focused')).toBe(true)
+    const aliceUpkeep = getByTestId('seat-stop-p-alice-upkeep')
+    expect(aliceUpkeep.getAttribute('data-stop-state')).toBe('off')
+    fireEvent.click(aliceUpkeep)
+    expect(aliceUpkeep.getAttribute('data-stop-state')).toBe('once')
+    expect(getByTestId('pod-quadrant-p-alice').classList.contains('pod-cell--focused')).toBe(true)
+
+    fireEvent.click(getByTestId('pod-focus-4box'))
+    expect(queryByTestId('pod-seat-switcher')).toBeNull()
+    unmount()
+    setLanguage('es')
+  })
 })
