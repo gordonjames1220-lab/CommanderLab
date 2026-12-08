@@ -7,6 +7,7 @@ import { normalizeKeywordIconSet, type KeywordIconSet } from './cardOverlays'
 import type { FeedbackPrompt } from '../game/feedback'
 import { getState, setState, setSetting } from '../state/store'
 import { perfClear, perfEntries } from '../system/perfProbe'
+import { makeCard, makeGameView, makePermanent, makePlayer } from '../__fixtures__/gameViews'
 
 vi.mock('./cardPositionRegistry', () => ({
   getPreviousCardPosition: vi.fn(() => undefined),
@@ -1067,5 +1068,87 @@ describe('CardSlot keyword overflow', () => {
     const { container } = render(<CardSlot card={card} />)
     expect(container.querySelectorAll('.keyword-badge:not(.keyword-badge-more)')).toHaveLength(5)
     expect(container.querySelector('.keyword-badge-more')?.textContent).toBe('+2')
+  })
+})
+
+describe('CardSlot exiled and imprinted cards badge', () => {
+  afterEach(() => {
+    setState({ game: null })
+  })
+
+  it('shows a compact hoverable badge revealing an imprinted card name without triggering permanent click', () => {
+    const onActivate = vi.fn()
+    const scepter = makePermanent({
+      id: 'isochron-1',
+      name: 'Isochron Scepter',
+      cardTypes: ['Artifact'],
+      rules: ['Imprint — When Isochron Scepter enters, you may exile an instant card.', 'Imprinted: Counterspell [c12]'],
+    })
+
+    const { container } = render(<CardSlot card={scepter} onClick={onActivate} />)
+    const badge = container.querySelector('.designation-badge.is-exiled') as HTMLElement
+    expect(badge).not.toBeNull()
+    expect(badge.textContent).toMatch(/^(?:Exiled|Exiliada)$/)
+
+    fireEvent.pointerEnter(badge)
+    const tip = document.querySelector('.badge-tip')
+    expect(tip).not.toBeNull()
+    expect(tip?.querySelector('.badge-tip-body')?.textContent).toContain('Counterspell')
+
+    fireEvent.mouseDown(badge)
+    fireEvent.click(badge)
+    expect(onActivate).not.toHaveBeenCalled()
+
+    fireEvent.pointerLeave(badge)
+    expect(document.querySelector('.badge-tip')).toBeNull()
+
+    fireEvent.click(container.querySelector('.card-slot') as HTMLElement)
+    expect(onActivate).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows count and all exiled card names from GameView.exiles on hover', () => {
+    const host = makePermanent({
+      id: 'd51a0000-0000-0000-0000-000000000001',
+      name: 'Detention Sphere',
+      cardTypes: ['Enchantment'],
+    })
+    setState({
+      game: makeGameView({
+        players: [makePlayer({ playerId: 'p1', name: 'Alice', battlefield: { [host.id!]: host } })],
+        exiles: [
+          {
+            id: 'ds-zone',
+            name: 'Detention Sphere [d51] - Exile',
+            cards: {
+              'c1': makeCard({ id: 'c1', name: 'Llanowar Elves' }),
+              'c2': makeCard({ id: 'c2', name: 'Elvish Mystic' }),
+            },
+          },
+        ],
+      }),
+    })
+
+    const { container } = render(<CardSlot card={host} />)
+    const badge = container.querySelector('.designation-badge.is-exiled') as HTMLElement
+    expect(badge).not.toBeNull()
+    expect(badge.textContent).toMatch(/^(?:Exiled|Exiliadas) \(2\)$/)
+
+    fireEvent.pointerEnter(badge)
+    const body = document.querySelector('.badge-tip-body')?.textContent
+    expect(body).toContain('Llanowar Elves')
+    expect(body).toContain('Elvish Mystic')
+    fireEvent.pointerLeave(badge)
+  })
+
+  it('does not render an exiled badge for permanents with no associated exiled cards', () => {
+    const bear = makePermanent({
+      id: 'bear-1',
+      name: 'Runeclaw Bear',
+      cardTypes: ['Creature'],
+      power: '2',
+      toughness: '2',
+    })
+    const { container } = render(<CardSlot card={bear} showPt />)
+    expect(container.querySelector('.designation-badge.is-exiled')).toBeNull()
   })
 })

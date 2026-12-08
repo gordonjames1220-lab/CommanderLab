@@ -16,6 +16,7 @@ import { counterPulseClass as pulseClass, useCounterPulse } from './useCounterPu
 import { extractOwnedKeywords } from '../data/keywordExtractor'
 import { keywordDisplayName, keywordSummary } from '../data/keywordI18n'
 import { cardDesignations, gainedDesignations, pairedPartnerName, classLevelOf, evidenceCounts, protectorName, type Designation } from './designations'
+import { associatedExiledCardNames } from './exiledCards'
 import { roomDoorKey, roomSidesLabel } from '../game/rooms'
 import { useChangeFlag } from '../game/useChangeFlag'
 import CardIcons from './CardIcons'
@@ -137,6 +138,7 @@ export default function CardSlot({
   const [tapChanged] = useChangeFlag(tapped)
   const tapManaColor = useMemo(() => landTapColor(card), [card])
   const localPlayerId = useStore((s) => s.game?.players?.find((p) => p.controlled)?.playerId)
+  const game = useStore((s) => s.game)
 
   useEffect(() => {
     if (!tapChanged || !tapped || !tapManaColor || !localPlayerId || !card.controllerId) return
@@ -383,6 +385,14 @@ export default function CardSlot({
   const classLevel = useMemo(() => classLevelOf(card.rules), [card.rules])
   const evidence = useMemo(() => evidenceCounts(card.rules), [card.rules])
   const protector = useMemo(() => protectorName(card.rules), [card.rules])
+  const exiledCards = useMemo(() => {
+    if (showBack || hideFaceDownKeywords || isDemo) return []
+    return associatedExiledCardNames(card, {
+      cardId: effectiveId,
+      game,
+      faceDownLabel: t('board', 'designation_exiled_facedown'),
+    })
+  }, [showBack, hideFaceDownKeywords, isDemo, card, effectiveId, game, t])
   const manaSymbols = useMemo(() => (compact || showManaSource ? manaSourceSymbols(card) : []), [compact, showManaSource, card.rules, card.subTypes])
   const showManaPill = (compact || showManaSource) && !showBack && !renderedFace && manaSymbols.length > 0
   const tileType = compact ? primaryCardType(card) : null
@@ -735,7 +745,7 @@ const showPtBadge =
 
       <CardIcons icons={hideFaceDownKeywords ? undefined : card.cardIcons} />
 
-      {(designations.length > 0 || roomSides !== '') && (
+      {(designations.length > 0 || roomSides !== '' || exiledCards.length > 0) && (
         <div className="designation-badges" data-badge-zone="designation">
           {designations.map((d) => {
             const texts = designationTexts(d)
@@ -752,6 +762,24 @@ const showPtBadge =
           {roomSides !== '' && (
             <BadgeTip className="designation-badge is-room" tip={{ title: t('board', 'designation_room_title', { sides: roomSides }) }}>
               {roomSides}
+            </BadgeTip>
+          )}
+          {exiledCards.length > 0 && (
+            <BadgeTip
+              className="designation-badge is-exiled exiled-badge"
+              data-testid="exiled-badge"
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              tip={{
+                title: exiledCards.length === 1
+                  ? t('board', 'designation_exiled_title')
+                  : t('board', 'designation_exiled_title_many', { count: String(exiledCards.length) }),
+                body: exiledCards.join(', '),
+              }}
+            >
+              {exiledCards.length === 1
+                ? t('board', 'designation_exiled')
+                : t('board', 'designation_exiled_count', { count: String(exiledCards.length) })}
             </BadgeTip>
           )}
         </div>
