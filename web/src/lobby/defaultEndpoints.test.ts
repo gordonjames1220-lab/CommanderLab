@@ -67,9 +67,10 @@ describe('defaultEndpoints', () => {
 })
 
 describe('launcher CommanderLab Tauri bundle metadata', () => {
-  it('configures CommanderLab branding, titles, GitHub auto-updater, and existing icon assets', () => {
+  it('configures CommanderLab branding, titles, GitHub auto-updater, aligned versions, and existing icon assets', () => {
     const conf = JSON.parse(readFileSync(join(TAURI_DIR, 'tauri.conf.json'), 'utf8')) as {
       productName: string
+      version: string
       identifier: string
       app: { windows: Array<{ label: string; title: string }> }
       plugins: { updater: { active: boolean; endpoints: string[]; pubkey: string; dialog: boolean } }
@@ -82,8 +83,19 @@ describe('launcher CommanderLab Tauri bundle metadata', () => {
     expect(conf.plugins.updater.endpoints).toContain(
       'https://github.com/gordonjames1220-lab/CommanderLab/releases/latest/download/latest.json',
     )
-    expect(conf.plugins.updater.pubkey.trim().length).toBeGreaterThan(0)
+    expect(conf.plugins.updater.pubkey).toBe(
+      'dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZCNUIyRTFCOTcyOEEyODcKUldTSG9paVhHeTViKzdUVmczQjZKb0dFeFovWVkrTWlXUllCN1N1QVZSbmZHajBVdzVZalE4YzQK',
+    )
     expect(conf.bundle.createUpdaterArtifacts).toBe(true)
+
+    const launcherCargo = readFileSync(join(REPO_ROOT, 'launcher', 'Cargo.toml'), 'utf8')
+    const shellCargo = readFileSync(join(TAURI_DIR, 'Cargo.toml'), 'utf8')
+    const cargoLock = readFileSync(join(REPO_ROOT, 'launcher', 'Cargo.lock'), 'utf8').replace(/\r\n/g, '\n')
+    expect(launcherCargo).toContain(`version = "${conf.version}"`)
+    expect(shellCargo).toContain(`version = "${conf.version}"`)
+    expect(cargoLock).toContain(`name = "nexus-launcher"\nversion = "${conf.version}"`)
+    expect(cargoLock).toContain(`name = "nexus-shell"\nversion = "${conf.version}"`)
+
     for (const win of conf.app.windows) {
       expect(win.title).toBe('CommanderLab')
     }
