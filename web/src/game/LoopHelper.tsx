@@ -13,6 +13,7 @@ import {
   clampLoopIterations,
   detectRepeatedLoop,
   LOOP_PRESET_COUNTS,
+  MAX_LOOP_ITERATIONS,
   type ActionLoopStopReason,
 } from './actionLoop'
 import { useTranslation } from '../i18n'
@@ -211,7 +212,7 @@ export default function LoopHelper() {
                 data-testid={`loop-preset-${preset}`}
                 onClick={() => setCountText(String(preset))}
               >
-                {preset}×
+                {preset.toLocaleString('en-US')}×
               </button>
             ))}
           </div>
@@ -224,9 +225,10 @@ export default function LoopHelper() {
                 className="loop-count-input"
                 data-testid="loop-count-input"
                 min={1}
-                max={1000}
+                max={MAX_LOOP_ITERATIONS}
                 value={countText}
                 onChange={(e) => setCountText(e.target.value)}
+                onBlur={() => setCountText(String(clampLoopIterations(Number(countText))))}
               />
             </label>
             <button
@@ -237,7 +239,7 @@ export default function LoopHelper() {
               onClick={() => startActionLoop(activeSteps, parsedCount)}
             >
               <Icon name="play" size={12} />
-              <span>{t('game', 'loop_run_btn', { count: String(parsedCount) })}</span>
+              <span>{t('game', 'loop_run_btn', { count: parsedCount.toLocaleString('en-US') })}</span>
             </button>
           </div>
 

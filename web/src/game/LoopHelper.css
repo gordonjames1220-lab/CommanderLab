@@ -76,7 +76,7 @@
   bottom: calc(var(--sp-6) * 2);
   left: var(--sp-3);
   z-index: 410;
-  width: min(92vw, 340px);
+  width: min(94vw, 380px);
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
@@ -213,7 +213,7 @@
 }
 
 .loop-count-input {
-  width: 5.5ch;
+  width: 9.5ch;
   padding: var(--sp-1) var(--sp-1h);
   border-radius: var(--r-sm);
   border: 1px solid var(--line-2);

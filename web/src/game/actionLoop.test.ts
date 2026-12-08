@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  clampLoopIterations,
   detectRepeatedLoop,
   evaluateLoopSafety,
   INITIAL_ACTION_LOOP_STATE,
+  MAX_LOOP_ITERATIONS,
   type LoopStep,
 } from './actionLoop'
 import {
@@ -143,6 +145,18 @@ describe('actionLoop pure detection and safety', () => {
       waitingFor: null,
     })
     expect(askPrompt).toEqual({ kind: 'stop', reason: 'prompt', detail: 'Gain 1 life?' })
+  })
+
+  it('clamps repeat counts between 1 and 10,000,000', () => {
+    expect(MAX_LOOP_ITERATIONS).toBe(10_000_000)
+    expect(clampLoopIterations(0)).toBe(1)
+    expect(clampLoopIterations(-42)).toBe(1)
+    expect(clampLoopIterations(Number.NaN)).toBe(1)
+    expect(clampLoopIterations(166.9)).toBe(166)
+    expect(clampLoopIterations(10_000)).toBe(10_000)
+    expect(clampLoopIterations(10_000_000)).toBe(10_000_000)
+    expect(clampLoopIterations(10_000_001)).toBe(10_000_000)
+    expect(clampLoopIterations(99_999_999)).toBe(10_000_000)
   })
 })
 
@@ -357,7 +371,8 @@ describe('loopRunner integration with Devoted Druid combo', () => {
     recordLoopAction({ kind: 'uuid', uuid: DRUID_ID, label: 'Devoted Druid' })
     expect(getState().actionLoop.recentActions).toHaveLength(1)
 
-    startActionLoop([{ kind: 'uuid', uuid: DRUID_ID, label: 'Devoted Druid' }], 166)
+    startActionLoop([{ kind: 'uuid', uuid: DRUID_ID, label: 'Devoted Druid' }], 25_000_000)
+    expect(getState().actionLoop.targetIterations).toBe(10_000_000)
     await flushTimers(2)
     expect(getState().actionLoop.status).toBe('running')
 

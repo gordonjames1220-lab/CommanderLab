@@ -110,7 +110,7 @@ describe('LoopHelper & PhaseBar toggle', () => {
     expect(queryByTestId('loop-running-banner')).toBeNull()
   })
 
-  it('auto-detects a repeated loop and surfaces stop notices when opponent receives priority', () => {
+  it('offers 10x..10,000x presets and clamps custom counts at 10,000,000 while keeping opponent safety stops', () => {
     const stepA = { kind: 'uuid' as const, uuid: DRUID_ID, label: 'Devoted Druid' }
     const stepB = { kind: 'pass' as const, requiresStack: true, label: 'Pass' }
     recordLoopAction(stepA)
@@ -129,8 +129,23 @@ describe('LoopHelper & PhaseBar toggle', () => {
     fireEvent.click(getByTestId('loop-helper-toggle'))
     expect(getByTestId('loop-seq-source').textContent).toMatch(/Detected loop/i)
 
-    fireEvent.click(getByTestId('loop-preset-166'))
+    for (const preset of [10, 50, 100, 500, 1000, 10000] as const) {
+      expect(getByTestId(`loop-preset-${preset}`)).toBeTruthy()
+    }
+
+    fireEvent.click(getByTestId('loop-preset-10000'))
+    const countInput = getByTestId('loop-count-input') as HTMLInputElement
+    expect(countInput.value).toBe('10000')
+    expect(countInput.max).toBe('10000000')
+    expect(getByTestId('loop-start-btn').textContent).toContain('10,000×')
+
+    fireEvent.change(countInput, { target: { value: '12345678' } })
+    expect(getByTestId('loop-start-btn').textContent).toContain('10,000,000×')
+    fireEvent.blur(countInput)
+    expect(countInput.value).toBe('10000000')
+
     fireEvent.click(getByTestId('loop-start-btn'))
+    expect(getState().actionLoop.targetIterations).toBe(10_000_000)
 
     act(() => {
       handleMessage({

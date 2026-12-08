@@ -4,8 +4,8 @@ import type { UserRequestView } from '../state/slices/game'
 
 export const MAX_LOOP_HISTORY = 24
 export const MAX_RECORDED_LOOP_STEPS = 16
-export const MAX_LOOP_ITERATIONS = 1000
-export const LOOP_PRESET_COUNTS = [10, 50, 100, 166] as const
+export const MAX_LOOP_ITERATIONS = 10_000_000
+export const LOOP_PRESET_COUNTS = [10, 50, 100, 500, 1000, 10000] as const
 
 export type LoopStep =
   | { kind: 'uuid'; uuid: string; label: string }
