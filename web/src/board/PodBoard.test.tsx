@@ -1074,6 +1074,85 @@ describe('PodBoard', () => {
     })
     expect(threeView.container.querySelector('.pod-board')?.classList.contains('pod-board--bottom-full')).toBe(true)
     threeView.unmount()
+
+    // 4-player pod with 1 eliminated player still has 3 active players -> preserves clockwise order
+    const threeAliveOfFour = makeGameView({
+      activePlayerId: 'p-alice',
+      players: [
+        makePlayer({ playerId: 'p-bob', name: 'Bob', hasLeft: true, life: 0, commandList: [] }),
+        makePlayer({ playerId: 'p-alice', name: 'Alice', controlled: true, isActive: true, commandList: [] }),
+        makePlayer({ playerId: 'p-dave', name: 'Dave', commandList: [] }),
+        makePlayer({ playerId: 'p-carol', name: 'Carol', commandList: [] }),
+      ],
+    })
+    expect(podQuadrantOrder(threeAliveOfFour.players).map((p) => p?.playerId)).toEqual([
+      'p-bob',
+      'p-carol',
+      'p-alice',
+      'p-dave',
+    ])
+  })
+
+  it('lays out the remaining opponent above the local player (top/bottom) when a pod drops to 2 active players', () => {
+    const seatsOf = (root: HTMLElement) => ({
+      tl: root.querySelector('[data-quadrant-seat="tl"]')?.getAttribute('data-testid'),
+      tr: root.querySelector('[data-quadrant-seat="tr"]')?.getAttribute('data-testid'),
+      bl: root.querySelector('[data-quadrant-seat="bl"]')?.getAttribute('data-testid'),
+      br: root.querySelector('[data-quadrant-seat="br"]')?.getAttribute('data-testid'),
+    })
+
+    // 4-player pod where Bob and Carol are eliminated and only Alice (me) and Dave remain active
+    // (previously Dave sat in br side-by-side beside Alice).
+    const twoRemaining = makeGameView({
+      activePlayerId: 'p-alice',
+      players: [
+        makePlayer({ playerId: 'p-bob', name: 'Bob', hasLeft: true, life: 0, commandList: [] }),
+        makePlayer({ playerId: 'p-alice', name: 'Alice', controlled: true, isActive: true, commandList: [] }),
+        makePlayer({ playerId: 'p-dave', name: 'Dave', commandList: [] }),
+        makePlayer({ playerId: 'p-carol', name: 'Carol', hasLeft: true, life: 0, commandList: [] }),
+      ],
+    })
+    expect(podQuadrantOrder(twoRemaining.players).map((p) => p?.playerId)).toEqual([
+      'p-dave',
+      'p-bob',
+      'p-alice',
+      undefined,
+    ])
+    const view = render(<PodBoard game={twoRemaining} />)
+    expect(seatsOf(view.container)).toEqual({
+      tl: 'pod-quadrant-p-dave',
+      tr: 'pod-quadrant-p-bob',
+      bl: 'pod-quadrant-p-alice',
+      br: 'pod-quadrant-empty-br',
+    })
+    // Remaining opponent Dave is in the top row above Alice; Alice spans full bottom row
+    expect(view.getByTestId('pod-quadrant-p-dave').getAttribute('data-quadrant-row')).toBe('top')
+    expect(view.getByTestId('pod-quadrant-p-alice').getAttribute('data-quadrant-row')).toBe('bottom')
+    expect(view.container.querySelector('.pod-board')?.classList.contains('pod-board--bottom-full')).toBe(true)
+    // Eliminated players remain accessible as collapsed seats inside the top row
+    expect(view.getByTestId('pod-quadrant-p-bob').getAttribute('data-quadrant-row')).toBe('top')
+    expect(view.getByTestId('pod-quadrant-p-carol').getAttribute('data-quadrant-row')).toBe('top')
+    view.unmount()
+
+    // 3-player pod dropping to 2 active players (Alice + Carol, Bob eliminated)
+    const threeDroppedToTwo = makeGameView({
+      activePlayerId: 'p-alice',
+      players: [
+        makePlayer({ playerId: 'p-bob', name: 'Bob', hasLeft: true, life: 0, commandList: [] }),
+        makePlayer({ playerId: 'p-alice', name: 'Alice', controlled: true, isActive: true, commandList: [] }),
+        makePlayer({ playerId: 'p-carol', name: 'Carol', commandList: [] }),
+      ],
+    })
+    const view3 = render(<PodBoard game={threeDroppedToTwo} />)
+    expect(seatsOf(view3.container)).toEqual({
+      tl: 'pod-quadrant-p-carol',
+      tr: 'pod-quadrant-p-bob',
+      bl: 'pod-quadrant-p-alice',
+      br: 'pod-quadrant-empty-br',
+    })
+    expect(view3.getByTestId('pod-quadrant-p-carol').getAttribute('data-quadrant-row')).toBe('top')
+    expect(view3.container.querySelector('.pod-board')?.classList.contains('pod-board--bottom-full')).toBe(true)
+    view3.unmount()
   })
 
   it('focuses a seat to full board, switches across other clockwise seats, and returns to 4-Box Pod cleanly', () => {

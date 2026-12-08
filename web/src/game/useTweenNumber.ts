@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { fxMotionDuration } from '../board/fx'
 
-/** Tweens a number (life, counters) with rAF and cubic easing. Respects the effects settings: when `fxMotionDuration` returns 0 (fx-off or reduced motion) it jumps straight to the final value. */
+/** Tweens a number (life, counters) with rAF and cubic easing. Respects the effects settings: when `fxMotionDuration` returns 0 (fx-off or reduced motion) it jumps straight to the final value without a one-frame delay. */
 export function useTweenNumber(value: number, durationMs = 350): number {
+  const duration = fxMotionDuration(durationMs)
   const [display, setDisplay] = useState(value)
   const displayRef = useRef(value)
 
@@ -10,7 +11,6 @@ export function useTweenNumber(value: number, durationMs = 350): number {
     const from = displayRef.current
     if (from === value) return
 
-    const duration = fxMotionDuration(durationMs)
     if (!duration) {
       displayRef.current = value
       setDisplay(value)
@@ -29,7 +29,7 @@ export function useTweenNumber(value: number, durationMs = 350): number {
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [value, durationMs])
+  }, [value, duration])
 
-  return display
+  return !duration ? value : display
 }

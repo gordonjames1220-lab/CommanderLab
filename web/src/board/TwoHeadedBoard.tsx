@@ -86,7 +86,23 @@ export function podQuadrantOrder(
 ): [PlayerView | undefined, PlayerView | undefined, PlayerView | undefined, PlayerView | undefined] {
   const rotated = clockwisePodSeats(players)
   if (rotated.length === 0) return [undefined, undefined, undefined, undefined]
-  // Clockwise starting at Bottom-Left: BL (me) -> TL (next) -> TR (2nd) -> BR (acts right before me)
+  if (rotated.length <= 2) {
+    return [rotated[1], undefined, rotated[0], undefined]
+  }
+  const active = rotated.filter((p) => !isPlayerOut(p))
+  if (active.length <= 2) {
+    const bottomSeat = rotated.find((p) => p.controlled && !isPlayerOut(p))
+      ?? rotated.find((p) => p.controlled)
+      ?? active[0]
+      ?? rotated[0]
+    const topOpponent = active.find((p) => p !== bottomSeat)
+    const outSeats = rotated.filter((p) => p !== bottomSeat && p !== topOpponent)
+    const topLeft = topOpponent ?? outSeats[0]
+    const topRight = topOpponent ? outSeats[0] : outSeats[1]
+    return [topLeft, topRight, bottomSeat, undefined]
+  }
+  // > 2 active players remain: preserve clockwise seating starting at Bottom-Left:
+  // BL (me) -> TL (next) -> TR (2nd) -> BR (acts right before me)
   return [rotated[1], rotated[2], rotated[0], rotated[3]]
 }
 
@@ -151,6 +167,10 @@ export default function TwoHeadedBoard({
     () => podQuadrantOrder(allPlayers),
     [allPlayers],
   )
+  const extraTopOutSeats = useMemo(() => {
+    const placedIds = new Set([topLeft, topRight, botLeft, botRight].filter(Boolean).map((p) => p!.playerId))
+    return clockwisePlayers.filter((p) => !placedIds.has(p.playerId))
+  }, [clockwisePlayers, topLeft, topRight, botLeft, botRight])
   const focusedSeatId = useStore((s) => s.podFocusedSeatId)
   const visiblePlayers = useMemo(
     () => clockwisePlayers.filter((p) => (p.controlled && !isSpectator) || seatState(p) !== 'collapsed'),
@@ -280,9 +300,9 @@ export default function TwoHeadedBoard({
     player: PlayerView | undefined,
     key: 'tl' | 'tr' | 'bl' | 'br',
     row: 'top' | 'bottom',
-    options: { mirrored?: boolean; isMeSlot?: boolean } = {},
+    options: { mirrored?: boolean; isMeSlot?: boolean; cellKey?: string } = {},
   ) => {
-    const { mirrored = false, isMeSlot = false } = options
+    const { mirrored = false, isMeSlot = false, cellKey } = options
     const { isTurn, hasPriority } = quadrantStatus(player)
     const isEmpty = isMeSlot ? isSpectator && !player : !player
     const isFocused = effectiveFocusedId != null && player?.playerId === effectiveFocusedId
@@ -331,7 +351,7 @@ export default function TwoHeadedBoard({
     return (
       <div
         className={cellClasses}
-        key={key}
+        key={cellKey ?? key}
         data-testid={player ? `pod-quadrant-${player.playerId}` : `pod-quadrant-empty-${key}`}
         data-quadrant-seat={key}
         data-quadrant-row={row}
@@ -353,7 +373,7 @@ export default function TwoHeadedBoard({
   const rowHasFocus = (cells: (PlayerView | undefined)[]) =>
     effectiveFocusedId != null && cells.some((c) => c?.playerId === effectiveFocusedId)
 
-  const isTopFull = !topLeft || !topRight
+  const isTopFull = !topLeft || (!topRight && extraTopOutSeats.length === 0)
   const isBottomFull = !botRight
   const brOut = !!botRight && seatState(botRight) === 'collapsed'
   const shellClass = `pod-board${isBottomFull ? ' pod-board--bottom-full' : ''}${isTopFull ? ' pod-board--top-full' : ''}${brOut ? ' pod-board--br-out' : ''}${effectiveFocusedId ? ' pod-board--focused' : ''}`
@@ -444,10 +464,11 @@ export default function TwoHeadedBoard({
       )}
 
       {/* ── Top row ── */}
-      <div className={`pod-row pod-row--top${rowIsOut([topLeft, topRight]) ? ' pod-row--out' : ''}${effectiveFocusedId && !rowHasFocus([topLeft, topRight]) ? ' pod-row--hidden' : ''}`}>
+      <div className={`pod-row pod-row--top${rowIsOut([topLeft, topRight, ...extraTopOutSeats]) ? ' pod-row--out' : ''}${effectiveFocusedId && !rowHasFocus([topLeft, topRight, ...extraTopOutSeats]) ? ' pod-row--hidden' : ''}`}>
         {renderPodCell(topLeft, 'tl', 'top')}
         {topLeft && topRight && !effectiveFocusedId && <BoardColDivider />}
         {renderPodCell(topRight, 'tr', 'top')}
+        {extraTopOutSeats.map((extra) => renderPodCell(extra, 'tr', 'top', { cellKey: `tr-extra-${extra.playerId}` }))}
       </div>
 
       {/* ── Horizontal board divider ── */}

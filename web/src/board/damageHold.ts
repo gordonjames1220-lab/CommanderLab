@@ -1,5 +1,6 @@
 import { useRef, useSyncExternalStore } from 'react'
 import type { GameView, PermanentView, PlayerView } from '../net/types'
+import { fxEnabled, fxMotionAllowed } from './fx'
 import { stackTargetIds } from './stackEntries'
 
 /**
@@ -7,7 +8,9 @@ import { stackTargetIds } from './stackEntries'
  * hit when the spell leaves the stack, so the display keeps the value from before the hit until
  * the spell's projectile lands on its target (see `releaseHeldHit`).
  */
+const HOLD_SAFETY_MS = 1600
 const held = new Map<string, number>()
+const safetyTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const listeners = new Set<() => void>()
 let heldVersion = 0
 let cache: { raw: GameView; version: number; out: GameView } | null = null
@@ -27,10 +30,34 @@ function damageKey(permanentId: string) {
   return `damage:${permanentId}`
 }
 
+function clearSafetyTimer(key: string) {
+  const timer = safetyTimers.get(key)
+  if (timer !== undefined) {
+    clearTimeout(timer)
+    safetyTimers.delete(key)
+  }
+}
+
+function clearAllHeld() {
+  if (held.size === 0 && safetyTimers.size === 0) return
+  for (const timer of safetyTimers.values()) clearTimeout(timer)
+  safetyTimers.clear()
+  held.clear()
+  heldVersion++
+}
+
 function hold(key: string, value: number) {
   if (held.has(key)) return
   held.set(key, value)
   heldVersion++
+  clearSafetyTimer(key)
+  safetyTimers.set(key, setTimeout(() => {
+    safetyTimers.delete(key)
+    if (held.delete(key)) {
+      heldVersion++
+      listeners.forEach((fn) => fn())
+    }
+  }, HOLD_SAFETY_MS))
 }
 
 function permanentsOf(game: GameView): Array<[string, PermanentView]> {
@@ -76,7 +103,7 @@ function overlay(raw: GameView): GameView {
 
 /** The view to draw: the raw game with every held hit put back to its pre-hit value. */
 export function displayedGame(raw: GameView): GameView {
-  if (held.size === 0) return raw
+  if (held.size === 0 || !fxEnabled() || !fxMotionAllowed()) return raw
   if (cache && cache.raw === raw && cache.version === heldVersion) return cache.out
   const out = overlay(raw)
   cache = { raw, version: heldVersion, out }
@@ -85,31 +112,36 @@ export function displayedGame(raw: GameView): GameView {
 
 /** The projectiles aimed at `targetId` have all landed: its hit is shown now. */
 export function releaseHeldHit(targetId: string) {
-  const life = held.delete(lifeKey(targetId))
-  const damage = held.delete(damageKey(targetId))
+  const lKey = lifeKey(targetId)
+  const dKey = damageKey(targetId)
+  clearSafetyTimer(lKey)
+  clearSafetyTimer(dKey)
+  const life = held.delete(lKey)
+  const damage = held.delete(dKey)
   if (!life && !damage) return
   heldVersion++
   listeners.forEach((fn) => fn())
 }
 
 /**
- * The game as it is drawn. A frozen view (rewind) is drawn as it is and creates no holds,
- * because no projectile of a rewound view will land to release them.
+ * The game as it is drawn. A frozen view (rewind) or disabled-motion mode
+ * draws the raw view directly and creates no holds, so life and damage update
+ * synchronously with the center turn bar when no projectile animation runs.
  */
 export function useDisplayedGame(game: GameView | null, gameId: string | null, frozen: boolean): GameView | null {
   const prevRef = useRef<GameView | null>(null)
   const gameIdRef = useRef<string | null>(gameId)
-  if (!game || frozen || gameIdRef.current !== gameId) {
-    if (gameIdRef.current !== gameId || !game) {
-      held.clear()
-      heldVersion++
+  const allowHold = fxEnabled() && fxMotionAllowed()
+  if (!game || frozen || gameIdRef.current !== gameId || !allowHold) {
+    if (gameIdRef.current !== gameId || !game || !allowHold) {
+      clearAllHeld()
     }
     gameIdRef.current = gameId
-    prevRef.current = null
+    prevRef.current = allowHold && !frozen ? game : null
   } else {
     if (prevRef.current && prevRef.current !== game) holdPendingHits(prevRef.current, game)
     prevRef.current = game
   }
   useSyncExternalStore(subscribe, () => heldVersion, () => heldVersion)
-  return game && !frozen ? displayedGame(game) : game
+  return game && !frozen && allowHold ? displayedGame(game) : game
 }

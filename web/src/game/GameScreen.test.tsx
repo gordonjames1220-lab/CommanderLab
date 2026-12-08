@@ -2,7 +2,9 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GameScreen from './GameScreen'
 import { initialState, setState } from '../state/state'
-import { makePlayer, playerGameView, spectatorGameView } from '../__fixtures__/gameViews'
+import { handleMessage } from '../state/store'
+import { resetGameEventOrder } from '../state/gameUtils'
+import { makeCard, makeGameView, makePlayer, playerGameView, spectatorGameView } from '../__fixtures__/gameViews'
 import type { GameView } from '../net/types'
 
 function memoryStorage(): Storage {
@@ -402,5 +404,51 @@ describe('GameScreen', () => {
     })
     expect(getByTestId('hand-visibility-toggle')).not.toBeNull()
     expect(queryByTestId('seat-focus-toggle')).toBeNull()
+  })
+
+  it('updates player name/life badges immediately in sync with TurnOrderRing when life changes (even after a targeted stack spell)', () => {
+    resetGameEventOrder()
+    const makePodState = (bobLife: number, stack: Record<string, ReturnType<typeof makeCard>>, activeId: string) =>
+      makeGameView({
+        turn: activeId === 'p1' ? 1 : 2,
+        phase: 'PRECOMBAT_MAIN',
+        step: 'PRECOMBAT_MAIN',
+        activePlayerId: activeId,
+        activePlayerName: activeId === 'p1' ? 'Alice' : 'Bob',
+        priorityPlayerName: activeId === 'p1' ? 'Alice' : 'Bob',
+        myPlayerId: 'p1',
+        stack,
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, life: 40, isActive: activeId === 'p1', hasPriority: activeId === 'p1', commandList: [] }),
+          makePlayer({ playerId: 'p2', name: 'Bob', life: bobLife, isActive: activeId === 'p2', hasPriority: activeId === 'p2', commandList: [] }),
+          makePlayer({ playerId: 'p3', name: 'Carol', life: 40, commandList: [] }),
+        ],
+      })
+
+    const initial = makePodState(40, { 'bolt-1': makeCard({ id: 'bolt-1', name: 'Lightning Bolt', targets: ['p2'] }) }, 'p1')
+    const { container } = show({
+      gameId: 'game-life-sync',
+      game: initial,
+      myPlayerId: 'p1',
+      settings: { ...initialState.settings, effects: false },
+    })
+
+    const bobBarBefore = container.querySelector('.player-info-bar[data-player-id="p2"]')!
+    expect(bobBarBefore.getAttribute('data-life')).toBe('40')
+    expect(bobBarBefore.querySelector('.life-value')?.textContent).toBe('40')
+
+    act(() => {
+      handleMessage({
+        type: 'event',
+        method: 'GAME_UPDATE',
+        objectId: 'game-life-sync',
+        messageId: 10,
+        data: { gameView: makePodState(37, {}, 'p2') },
+      })
+    })
+
+    const bobBarAfter = container.querySelector('.player-info-bar[data-player-id="p2"]')!
+    expect(bobBarAfter.getAttribute('data-life')).toBe('37')
+    expect(bobBarAfter.querySelector('.life-value')?.textContent).toBe('37')
   })
 })

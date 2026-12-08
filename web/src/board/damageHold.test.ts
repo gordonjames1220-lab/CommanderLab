@@ -68,4 +68,30 @@ let prevEffects = false
     rerender({ g: next, frozen: true })
     expect(result.current?.players?.[0].life).toBe(17)
   })
+
+  it('updates life immediately without holding when effects are disabled (default fx-off)', () => {
+    setState({ settings: { ...getState().settings, effects: false } })
+    const prev = game(40, { 'bolt-1': bolt })
+    const next = game(37, {})
+    const { result, rerender } = renderHook(({ g }) => useDisplayedGame(g, 'no-hold-fx-off', false), {
+      initialProps: { g: prev },
+    })
+
+    rerender({ g: next })
+    expect(result.current?.players?.[0].life).toBe(37)
+  })
+
+  it('auto-releases a held hit after the safety timeout even if no projectile lands', async () => {
+    const prev = game(20, { 'bolt-1': bolt })
+    const next = game(17, {})
+    const { result, rerender } = renderHook(({ g }) => useDisplayedGame(g, 'hold-safety', false), {
+      initialProps: { g: prev },
+    })
+
+    rerender({ g: next })
+    expect(result.current?.players?.[0].life).toBe(20)
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1700)))
+    expect(result.current?.players?.[0].life).toBe(17)
+  })
 })
