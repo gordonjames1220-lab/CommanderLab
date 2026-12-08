@@ -109,11 +109,14 @@ describe('GameBoard bajo control del turno ajeno (Mindslaver)', () => {
     expect(container.querySelector('[data-testid="hand-bar"] [data-card-id="my-hand"]')).not.toBeNull()
   })
 
-  it('collapses HandBar in 1v1 from .pz-bottom-row, restores via pill, and stays visible during mulligan', () => {
+  it('collapses HandBar in 1v1 when handHidden is set, restores via pill, and stays visible during mulligan', () => {
     setState({ game: controlledGame(), gameId: 'g-1' })
     const { container, getByTestId, queryByTestId } = render(<GameBoard game={getState().game} />)
 
-    fireEvent.click(getByTestId('hand-visibility-toggle'))
+    expect(queryByTestId('hand-visibility-toggle')).toBeNull()
+    act(() => {
+      setState({ handHidden: true })
+    })
     expect(getState().handHidden).toBe(true)
     expect(queryByTestId('hand-bar')).toBeNull()
     expect(getByTestId('hand-restore-pill')).not.toBeNull()

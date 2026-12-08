@@ -493,7 +493,7 @@ export default function GameScreen() {
               {t('game', 'turn')} {game.turn}
             </span>
             <PhaseName step={game.step ?? ''} />
-            <PhaseBar step={game.step ?? ''} />
+            <PhaseBar step={game.step ?? ''} showHandToggle={!isSpectator && !settings.handRail && !settings.handRow} />
           </div>
         )
       }

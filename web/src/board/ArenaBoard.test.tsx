@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import ArenaBoard from './ArenaBoard'
 import { setHandHidden, setSeatFocus, setSetting } from '../state/store'
@@ -150,7 +150,7 @@ describe('ArenaBoard', () => {
     expect(queryByTestId('hand-restore-pill')).toBeNull()
   })
 
-  it('toggles HandBar visibility from local .pz-bottom-row and restores via compact pill', () => {
+  it('collapses HandBar when handHidden is set and restores via compact pill', () => {
     setLanguage('en')
     const game = multiplayerGame({
       myPlayerId: 'p1',
@@ -159,11 +159,12 @@ describe('ArenaBoard', () => {
       },
     })
     const { container, getByTestId, queryByTestId } = render(<ArenaBoard game={game} />)
-    const toggle = getByTestId('hand-visibility-toggle')
-    expect(toggle.closest('.pz-bottom-row')).not.toBeNull()
+    expect(queryByTestId('hand-visibility-toggle')).toBeNull()
     expect(getByTestId('hand-bar')).not.toBeNull()
 
-    fireEvent.click(toggle)
+    act(() => {
+      setHandHidden(true)
+    })
     expect(queryByTestId('hand-bar')).toBeNull()
     expect(container.querySelector('.arena-board')?.classList.contains('has-hand-collapsed')).toBe(true)
     const pill = getByTestId('hand-restore-pill')

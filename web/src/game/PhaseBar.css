@@ -115,6 +115,39 @@ html.fx-off .phase-badge.active.phase-wipe {
   box-shadow: 0 0 4px var(--gold-300);
 }
 
+.phase-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-0h);
+  flex-shrink: 0;
+}
+
+.phase-bar-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-1);
+  min-width: 24px;
+  min-height: 28px;
+  border-radius: var(--r-sm);
+  color: var(--fg-2);
+  background: var(--veil-1);
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.phase-bar-action:hover {
+  background: var(--veil-3);
+  color: var(--fg-hi);
+  border-color: var(--veil-5);
+}
+
+.phase-bar-action.is-active {
+  border-color: var(--brand-fg);
+  color: var(--fg-hi);
+  background: var(--brand-soft);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .phase-badge {
     transition: none;

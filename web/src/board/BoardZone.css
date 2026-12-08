@@ -83,33 +83,6 @@
   pointer-events: auto;
 }
 
-.hand-visibility-btn {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: var(--sp-5);
-  min-width: var(--sp-5);
-  padding: 0 var(--sp-1);
-  border: 1px solid var(--line-3);
-  border-radius: var(--r-pill);
-  background: rgb(var(--ink-2-rgb) / 0.85);
-  color: var(--fg-2);
-  cursor: pointer;
-}
-
-.hand-visibility-btn:hover {
-  border-color: var(--brand);
-  color: var(--fg-hi);
-  background: var(--brand-soft);
-}
-
-.hand-visibility-btn.is-hidden {
-  border-color: var(--brand-fg);
-  color: var(--fg-hi);
-  background: rgb(var(--brand-rgb) / 0.25);
-}
-
 .zone-top .bz-status-row,
 .oz-top-row {
   align-items: flex-start !important;

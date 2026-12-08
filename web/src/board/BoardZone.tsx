@@ -21,7 +21,7 @@ import type { CrossZonePlayable } from './crossZone'
 import { switchedHandCards, switchableHandKeys } from './handSwitch'
 import { useTranslation } from '../i18n'
 import Icon from '../ui/Icon'
-import { setState, setSwitchedHandKey, toggleHandHidden, useStore } from '../state/store'
+import { setState, setSwitchedHandKey, useStore } from '../state/store'
 import { groupStackables, TOKEN_PILE_FAN_DELAY_MS } from './stackGroups'
 import type { StackGroup } from './stackGroups'
 import StackPile from './StackPile'
@@ -154,9 +154,6 @@ export default function BoardZone({
   const compactCards = cardStyle === 'compact' && !rendered
   const tiltedTaps = useStore((s) => s.settings.tapStyle) === 'tilted'
   const boardFill = useStore((s) => s.settings.boardFill) && !compactPod
-  const handRail = useStore((s) => s.settings.handRail)
-  const handRow = useStore((s) => s.settings.handRow)
-  const handHidden = useStore((s) => s.handHidden)
   const shares = useMemo(
     () => bandShares(boardFill
       ? bandFill(player?.battlefield, hasCommandObjects(player, effectiveControlled ? helperEmblems : undefined, statusSide))
@@ -582,7 +579,6 @@ export default function BoardZone({
   )
 
   const oppFloating = !effectiveControlled && Object.values(player.manaPool ?? {}).some((n) => (n ?? 0) > 0)
-  const canToggleHand = effectiveControlled && !isTop && !statusOnly && !isPlayerOut(player) && !handRail && !handRow
 
   const statusRow = (
     <div
@@ -662,22 +658,6 @@ export default function BoardZone({
               }}
             >
               {t('board', 'seat_focus_all')}
-            </button>
-          )}
-          {canToggleHand && (
-            <button
-              type="button"
-              data-testid="hand-visibility-toggle"
-              className={`hand-visibility-btn${handHidden ? ' is-hidden' : ''}`}
-              aria-pressed={handHidden}
-              aria-label={t('board', handHidden ? 'hand_show' : 'hand_hide')}
-              title={t('board', handHidden ? 'hand_show' : 'hand_hide')}
-              onClick={(e) => {
-                e.stopPropagation()
-                toggleHandHidden()
-              }}
-            >
-              <Icon name={handHidden ? 'eye' : 'eyeOff'} size={12} />
             </button>
           )}
         </div>

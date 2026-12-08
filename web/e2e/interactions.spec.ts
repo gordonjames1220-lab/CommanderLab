@@ -115,9 +115,10 @@ test('interacciones completas de MTG: GAME_ASK, GAME_CHOOSE_COLOR, GAME_CHOOSE_P
     await page.mouse.move(0, 0)
     await page.waitForTimeout(200)
 
+    const fullscreenBtn = page.locator('.phase-bar [data-testid="fullscreen-toggle"]')
+    await expect(fullscreenBtn, 'botón de pantalla completa en la barra de fases').toBeVisible({ timeout: 5_000 })
+
     await page.locator('[data-testid="game-menu-btn"]').click()
-    const fullscreenBtn = page.locator('[data-testid="game-menu-fullscreen"]')
-    await expect(fullscreenBtn, 'botón de pantalla completa en el menú ⋯').toBeVisible({ timeout: 5_000 })
 
     const helpBtn = page.locator('[data-testid="game-menu-help"]')
     await expect(helpBtn, 'botón de ayuda/wiki').toBeVisible({ timeout: 5_000 })

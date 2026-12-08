@@ -319,4 +319,41 @@ describe('GameScreen', () => {
     expect(container.querySelector('.game-body')?.classList.contains('has-pod-dock')).toBe(true)
     expect(queryByTestId('pass-split-toggle')).toBeNull()
   })
+
+  it('places hand visibility and fullscreen toggles directly on the main phase bar in Pod and keeps them off seat phase stop bars', () => {
+    const requestFullscreen = vi.fn().mockResolvedValue(undefined)
+    document.documentElement.requestFullscreen = requestFullscreen
+
+    const { container, getByTestId, queryByTestId } = show({
+      game: {
+        ...fourPlayerArena(),
+        myHand: {
+          'h-1': { id: 'h-1', name: 'Sol Ring', manaValue: 1, expansionSetCode: 'CMD', cardNumber: '1' },
+        },
+      },
+      myPlayerId: 'p1',
+      settings: { ...initialState.settings },
+    })
+
+    const phaseBar = container.querySelector('.phase-bar')!
+    const handToggle = getByTestId('hand-visibility-toggle')
+    const fullscreenToggle = getByTestId('fullscreen-toggle')
+    expect(phaseBar.contains(handToggle)).toBe(true)
+    expect(phaseBar.contains(fullscreenToggle)).toBe(true)
+    expect(getByTestId('seat-controls-p1').contains(handToggle)).toBe(false)
+    expect(getByTestId('seat-controls-p1').contains(fullscreenToggle)).toBe(false)
+    expect(getByTestId('hand-bar')).not.toBeNull()
+
+    fireEvent.click(handToggle)
+    expect(queryByTestId('hand-bar')).toBeNull()
+    const restorePill = getByTestId('hand-restore-pill')
+    expect(restorePill).not.toBeNull()
+
+    fireEvent.click(restorePill)
+    expect(getByTestId('hand-bar')).not.toBeNull()
+    expect(queryByTestId('hand-restore-pill')).toBeNull()
+
+    fireEvent.click(fullscreenToggle)
+    expect(requestFullscreen).toHaveBeenCalledTimes(1)
+  })
 })

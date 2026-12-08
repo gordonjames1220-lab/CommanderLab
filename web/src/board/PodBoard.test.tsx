@@ -1291,7 +1291,7 @@ describe('PodBoard', () => {
     setLanguage('es')
   })
 
-  it('toggles local HandBar visibility beside seat-focus and restores via compact pill even when focused on another seat', () => {
+  it('keeps per-seat controls focused on phase stops + seat focus and restores collapsed HandBar via compact pill even when focused on another seat', () => {
     setLanguage('en')
     const game = makeGameView({
       activePlayerId: 'p-alice',
@@ -1312,19 +1312,16 @@ describe('PodBoard', () => {
 
     const aliceControls = getByTestId('seat-controls-p-alice')
     const aliceFocusBtn = getByTestId('seat-focus-p-alice')
-    const handToggle = getByTestId('hand-visibility-toggle')
     expect(aliceControls.closest('.pz-bottom-row')).not.toBeNull()
-    expect(aliceFocusBtn.nextElementSibling).toBe(handToggle)
-    expect(handToggle.getAttribute('aria-pressed')).toBe('false')
-    expect(handToggle.getAttribute('aria-label')).toBe('Hide hand')
-    expect(container.querySelectorAll('[data-testid="hand-visibility-toggle"]').length).toBe(1)
+    expect(aliceFocusBtn.nextElementSibling).toBeNull()
+    expect(queryByTestId('hand-visibility-toggle')).toBeNull()
     expect(getByTestId('hand-bar')).not.toBeNull()
     expect(queryByTestId('hand-restore-pill')).toBeNull()
 
     // Collapse HandBar out of the board layout
-    fireEvent.click(handToggle)
-    expect(handToggle.getAttribute('aria-pressed')).toBe('true')
-    expect(handToggle.getAttribute('aria-label')).toBe('Show hand')
+    act(() => {
+      setHandHidden(true)
+    })
     expect(queryByTestId('hand-bar')).toBeNull()
     expect(container.querySelector('.pod-board')?.classList.contains('has-hand-collapsed')).toBe(true)
     const pill = getByTestId('hand-restore-pill')
@@ -1337,13 +1334,6 @@ describe('PodBoard', () => {
     expect(getByTestId('hand-bar')).not.toBeNull()
     expect(queryByTestId('hand-restore-pill')).toBeNull()
     expect(container.querySelector('.pod-board')?.classList.contains('has-hand-collapsed')).toBe(false)
-
-    // Return to 4-box and toggle off/on directly via the header toggle button
-    fireEvent.click(getByTestId('pod-focus-4box'))
-    fireEvent.click(getByTestId('hand-visibility-toggle'))
-    expect(queryByTestId('hand-bar')).toBeNull()
-    fireEvent.click(getByTestId('hand-visibility-toggle'))
-    expect(getByTestId('hand-bar')).not.toBeNull()
 
     unmount()
     setLanguage('es')
