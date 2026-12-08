@@ -55,6 +55,15 @@ export function toggleHandHidden() {
   setState({ handHidden: !getState().handHidden })
 }
 
+/** Focuses or restores a Pod seat in TwoHeadedBoard (shared with the main PhaseBar). */
+export function setPodFocusedSeat(playerId: string | null) {
+  setState({ podFocusedSeatId: playerId })
+}
+
+export function togglePodFocusedSeat(playerId: string) {
+  setState({ podFocusedSeatId: getState().podFocusedSeatId === playerId ? null : playerId })
+}
+
 export function setSeatFocus(choice: { playerId: string; combatTurn: number | null } | null) {
   setState({ seatFocus: choice ? { gameId: getState().gameId, ...choice } : null })
 }
@@ -429,6 +438,7 @@ export function returnToLobby() {
     pendingSideboardScreen: null,
     elimination: null,
     handHidden: false,
+    podFocusedSeatId: null,
     error: null,
   })
 }

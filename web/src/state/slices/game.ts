@@ -76,6 +76,7 @@ export interface GameSlice {
    *  Hands / Mindslaver); null = mano propia. */
   switchedHandKey: string | null
   handHidden: boolean
+  podFocusedSeatId: string | null
   seatFocus: { gameId: string | null; playerId: string; combatTurn: number | null } | null
   spotlight: { gameId: string; playerId: string; pickedIn: string | null } | null
   playableIds: string[]
@@ -125,6 +126,7 @@ export const initialGame: GameSlice = {
   gameChatId: null,
   switchedHandKey: null,
   handHidden: false,
+  podFocusedSeatId: null,
   seatFocus: null,
   spotlight: null,
   playableIds: [],

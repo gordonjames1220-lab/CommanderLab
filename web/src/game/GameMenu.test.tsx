@@ -39,14 +39,14 @@ describe('GameMenu', () => {
     expect(container.querySelector('[data-testid="game-menu"]')).toBeNull()
   })
 
-  it('opens a menu with leave, settings and help (no fullscreen/stops/views/appearance/about)', () => {
+  it('opens a menu with leave, settings, help and fullscreen (no stops/views/appearance/about)', () => {
     const { container } = render(<GameMenu />)
     const menu = openMenu(container)
     expect(menu).not.toBeNull()
     expect(menu!.querySelector('.leave-match-btn')).not.toBeNull()
     expect(menu!.querySelector('[data-testid="game-menu-settings"]')).not.toBeNull()
     expect(menu!.querySelector('[data-testid="game-menu-help"]')).not.toBeNull()
-    expect(menu!.querySelector('[data-testid="game-menu-fullscreen"]')).toBeNull()
+    expect(menu!.querySelector('[data-testid="game-menu-fullscreen"]')).not.toBeNull()
     expect(menu!.querySelector('[data-testid="game-menu-phase-stops"]')).toBeNull()
     expect(menu!.querySelector('[data-testid="game-menu-layout-standard"]')).toBeNull()
     expect(menu!.querySelector('[data-testid="game-menu-appearance"]')).toBeNull()

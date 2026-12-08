@@ -5,6 +5,7 @@ import PlayerZone from './PlayerZone'
 import BoardShell, { BoardColDivider, BoardDivider } from './BoardShell'
 import { useBoardPresenter, useBoardPlayers } from './useBoardPresenter'
 import { isPlayerOut, useSeatStates, useSwitchedHand, type BoardProps } from './boardShared'
+import { setPodFocusedSeat, togglePodFocusedSeat, useStore } from '../state/store'
 import { EMPTY_TARGET_ZONES } from './targetZones'
 import DefeatedSeat from './DefeatedSeat'
 import { opponentRevealedCards } from './revealedCards'
@@ -150,7 +151,7 @@ export default function TwoHeadedBoard({
     () => podQuadrantOrder(allPlayers),
     [allPlayers],
   )
-  const [focusedSeatId, setFocusedSeatId] = useState<string | null>(null)
+  const focusedSeatId = useStore((s) => s.podFocusedSeatId)
   const visiblePlayers = useMemo(
     () => clockwisePlayers.filter((p) => (p.controlled && !isSpectator) || seatState(p) !== 'collapsed'),
     [clockwisePlayers, isSpectator, seatState],
@@ -178,8 +179,8 @@ export default function TwoHeadedBoard({
     const isFocused = effectiveFocusedId === player.playerId
     return {
       focused: isFocused,
-      onToggle: () => setFocusedSeatId((cur) => (cur === player.playerId ? null : player.playerId)),
-      showAll: () => setFocusedSeatId(null),
+      onToggle: () => togglePodFocusedSeat(player.playerId),
+      showAll: () => setPodFocusedSeat(null),
       hideShowAll: true,
     }
   }
@@ -382,7 +383,7 @@ export default function TwoHeadedBoard({
             className="pod-focus-4box-btn"
             data-testid="pod-focus-4box"
             title={t('board', 'pod_focus_4box')}
-            onClick={() => setFocusedSeatId(null)}
+            onClick={() => setPodFocusedSeat(null)}
           >
             <Icon name="grid" size={12} />
             <span>{t('board', 'pod_focus_4box')}</span>
@@ -426,7 +427,7 @@ export default function TwoHeadedBoard({
                     if (isTargetable && onTargetClick) {
                       onTargetClick(p.playerId)
                     } else {
-                      setFocusedSeatId(p.playerId)
+                      setPodFocusedSeat(p.playerId)
                     }
                   }}
                 >

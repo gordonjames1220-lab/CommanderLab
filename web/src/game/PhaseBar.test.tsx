@@ -1,12 +1,13 @@
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import PhaseBar from './PhaseBar'
-import { setHandHidden } from '../state/store'
+import { getState, setHandHidden, setPodFocusedSeat } from '../state/store'
 import { setLanguage } from '../i18n'
 
 afterEach(() => {
   cleanup()
   setHandHidden(false)
+  setPodFocusedSeat(null)
 })
 
 describe('PhaseBar wipe', () => {
@@ -34,32 +35,42 @@ describe('PhaseBar wipe', () => {
     expect(bc.classList.contains('phase-wipe')).toBe(false)
   })
 
-  it('renders hand visibility and fullscreen toggles directly inside the main phase bar', () => {
+  it('renders hand visibility and local seat-focus toggles directly inside the main phase bar without calling browser fullscreen', () => {
     setLanguage('en')
     const requestFullscreen = vi.fn().mockResolvedValue(undefined)
     document.documentElement.requestFullscreen = requestFullscreen
 
     const { container, getByTestId, queryByTestId, rerender } = render(
-      <PhaseBar step="PRECOMBAT_MAIN" showHandToggle />,
+      <PhaseBar step="PRECOMBAT_MAIN" showHandToggle podFocusSeatId="p1" />,
     )
     const bar = container.querySelector('.phase-bar')!
     const handBtn = getByTestId('hand-visibility-toggle')
-    const fullBtn = getByTestId('fullscreen-toggle')
+    const focusBtn = getByTestId('seat-focus-toggle')
     expect(bar.contains(handBtn)).toBe(true)
-    expect(bar.contains(fullBtn)).toBe(true)
+    expect(bar.contains(focusBtn)).toBe(true)
     expect(handBtn.getAttribute('aria-pressed')).toBe('false')
     expect(handBtn.getAttribute('aria-label')).toBe('Hide hand')
+    expect(focusBtn.getAttribute('aria-pressed')).toBe('false')
+    expect(focusBtn.getAttribute('aria-label')).toBe('Focus this board')
 
     fireEvent.click(handBtn)
     expect(handBtn.getAttribute('aria-pressed')).toBe('true')
     expect(handBtn.getAttribute('aria-label')).toBe('Show hand')
 
-    fireEvent.click(fullBtn)
-    expect(requestFullscreen).toHaveBeenCalledTimes(1)
+    fireEvent.click(focusBtn)
+    expect(requestFullscreen).not.toHaveBeenCalled()
+    expect(getState().podFocusedSeatId).toBe('p1')
+    expect(focusBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(focusBtn.getAttribute('aria-label')).toBe('4-Box Pod')
 
-    rerender(<PhaseBar step="PRECOMBAT_MAIN" showHandToggle={false} />)
+    fireEvent.click(focusBtn)
+    expect(getState().podFocusedSeatId).toBeNull()
+    expect(focusBtn.getAttribute('aria-pressed')).toBe('false')
+
+    rerender(<PhaseBar step="PRECOMBAT_MAIN" showHandToggle={false} podFocusSeatId={null} />)
     expect(queryByTestId('hand-visibility-toggle')).toBeNull()
-    expect(getByTestId('fullscreen-toggle')).not.toBeNull()
+    expect(queryByTestId('seat-focus-toggle')).toBeNull()
+    expect(container.querySelector('.phase-bar-actions')).toBeNull()
     setLanguage('es')
   })
 })

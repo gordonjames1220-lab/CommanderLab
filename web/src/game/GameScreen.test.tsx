@@ -320,7 +320,7 @@ describe('GameScreen', () => {
     expect(queryByTestId('pass-split-toggle')).toBeNull()
   })
 
-  it('places hand visibility and fullscreen toggles directly on the main phase bar in Pod and keeps them off seat phase stop bars', () => {
+  it('places hand visibility and local Pod seat-focus toggles directly on the main phase bar and keeps both seat-focus toggles aligned', () => {
     const requestFullscreen = vi.fn().mockResolvedValue(undefined)
     document.documentElement.requestFullscreen = requestFullscreen
 
@@ -337,23 +337,70 @@ describe('GameScreen', () => {
 
     const phaseBar = container.querySelector('.phase-bar')!
     const handToggle = getByTestId('hand-visibility-toggle')
-    const fullscreenToggle = getByTestId('fullscreen-toggle')
+    const phaseFocusToggle = getByTestId('seat-focus-toggle')
+    const localSeatFocusBtn = getByTestId('seat-focus-p1')
     expect(phaseBar.contains(handToggle)).toBe(true)
-    expect(phaseBar.contains(fullscreenToggle)).toBe(true)
+    expect(phaseBar.contains(phaseFocusToggle)).toBe(true)
     expect(getByTestId('seat-controls-p1').contains(handToggle)).toBe(false)
-    expect(getByTestId('seat-controls-p1').contains(fullscreenToggle)).toBe(false)
+    expect(getByTestId('seat-controls-p1').contains(phaseFocusToggle)).toBe(false)
+    expect(phaseFocusToggle.getAttribute('aria-pressed')).toBe('false')
+    expect(localSeatFocusBtn.getAttribute('aria-pressed')).toBe('false')
     expect(getByTestId('hand-bar')).not.toBeNull()
 
+    // Hand collapse and restore via pill
     fireEvent.click(handToggle)
     expect(queryByTestId('hand-bar')).toBeNull()
     const restorePill = getByTestId('hand-restore-pill')
     expect(restorePill).not.toBeNull()
-
     fireEvent.click(restorePill)
     expect(getByTestId('hand-bar')).not.toBeNull()
     expect(queryByTestId('hand-restore-pill')).toBeNull()
 
-    fireEvent.click(fullscreenToggle)
-    expect(requestFullscreen).toHaveBeenCalledTimes(1)
+    // Main PhaseBar focus toggle expands local Pod seat and aligns with seat-focus-p1 (no browser fullscreen)
+    fireEvent.click(phaseFocusToggle)
+    expect(requestFullscreen).not.toHaveBeenCalled()
+    expect(container.querySelector('.pod-board')?.classList.contains('pod-board--focused')).toBe(true)
+    expect(getByTestId('pod-quadrant-p1').classList.contains('pod-cell--focused')).toBe(true)
+    expect(getByTestId('pod-seat-switcher')).not.toBeNull()
+    expect(getByTestId('pod-focus-4box')).not.toBeNull()
+    expect(getByTestId('pod-quick-switch-p2')).not.toBeNull()
+    expect(phaseFocusToggle.getAttribute('aria-pressed')).toBe('true')
+    expect(localSeatFocusBtn.getAttribute('aria-pressed')).toBe('true')
+
+    // Switching to an opponent un-presses both local seat focus toggles together
+    fireEvent.click(getByTestId('pod-quick-switch-p2'))
+    expect(getByTestId('pod-quadrant-p2').classList.contains('pod-cell--focused')).toBe(true)
+    expect(phaseFocusToggle.getAttribute('aria-pressed')).toBe('false')
+    expect(localSeatFocusBtn.getAttribute('aria-pressed')).toBe('false')
+
+    // Clicking PhaseBar focus toggle while viewing Bob switches focus back to local seat p1
+    fireEvent.click(phaseFocusToggle)
+    expect(getByTestId('pod-quadrant-p1').classList.contains('pod-cell--focused')).toBe(true)
+    expect(phaseFocusToggle.getAttribute('aria-pressed')).toBe('true')
+    expect(localSeatFocusBtn.getAttribute('aria-pressed')).toBe('true')
+
+    // Clicking seat-focus-p1 returns to 4-Box Pod and updates PhaseBar toggle too
+    fireEvent.click(localSeatFocusBtn)
+    expect(container.querySelector('.pod-board')?.classList.contains('pod-board--focused')).toBe(false)
+    expect(queryByTestId('pod-seat-switcher')).toBeNull()
+    expect(phaseFocusToggle.getAttribute('aria-pressed')).toBe('false')
+    expect(localSeatFocusBtn.getAttribute('aria-pressed')).toBe('false')
+
+    // Clicking PhaseBar focus toggle again focuses p1 and pod-focus-4box returns to 4-Box Pod
+    fireEvent.click(phaseFocusToggle)
+    expect(getByTestId('pod-quadrant-p1').classList.contains('pod-cell--focused')).toBe(true)
+    fireEvent.click(getByTestId('pod-focus-4box'))
+    expect(phaseFocusToggle.getAttribute('aria-pressed')).toBe('false')
+    expect(localSeatFocusBtn.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('omits Pod seat-focus toggle on the main phase bar in 2-player Standard mode', () => {
+    const { getByTestId, queryByTestId } = show({
+      game: duel(),
+      myPlayerId: 'p1',
+      settings: { ...initialState.settings },
+    })
+    expect(getByTestId('hand-visibility-toggle')).not.toBeNull()
+    expect(queryByTestId('seat-focus-toggle')).toBeNull()
   })
 })

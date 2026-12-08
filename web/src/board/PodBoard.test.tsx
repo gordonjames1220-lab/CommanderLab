@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import PodBoard from './PodBoard'
 import { PRIORITY_HIGHLIGHT_DEBOUNCE_MS, podQuadrantOrder } from './TwoHeadedBoard'
 import { setLanguage } from '../i18n'
-import { setHandHidden, setSetting } from '../state/store'
+import { setHandHidden, setPodFocusedSeat, setSetting } from '../state/store'
 import TurnOrderRing from './TurnOrderRing'
 import CommanderDamageMatrix, { COMMANDER_LETHAL } from '../game/CommanderDamageMatrix'
 import { commanderDamageRule, commanderInfoRule, makeCard, makeGameView, makePermanent, makePlayer } from '../__fixtures__/gameViews'
@@ -21,6 +21,7 @@ describe('PodBoard', () => {
     cleanup()
     resetCommanderMemory()
     setHandHidden(false)
+    setPodFocusedSeat(null)
   })
 
   function makeCommander(id: string, name: string, castCount = 0, extraRules: string[] = []): CardView {

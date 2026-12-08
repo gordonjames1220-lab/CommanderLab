@@ -73,7 +73,7 @@ import { crossZonePlayables } from '../board/crossZone'
 import { resolveTargetHits, targetZoneKindOf } from '../board/targetZones'
 import { combatActorsFrom } from '../state/gameUtils'
 import { effectiveBoardLayout } from '../board/boardLayout'
-import { MAX_BOARD_PLAYERS, spectatorHomeSeat } from '../board/boardShared'
+import { isPlayerOut, MAX_BOARD_PLAYERS, spectatorHomeSeat } from '../board/boardShared'
 import { useOverlayGutters } from './useOverlayGutters'
 import { useTranslation } from '../i18n'
 import { soundManager } from '../audio/soundManager'
@@ -391,6 +391,8 @@ export default function GameScreen() {
   const isArenaLayout = effectiveLayout === 'arena'
   const isPodLayout = effectiveLayout === 'pod'
   const podRightDock = !v2 && isPodLayout
+  const podVisibleCount = (game?.players ?? []).filter((p) => (p.controlled && !isSpectator) || !isPlayerOut(p)).length
+  const podLocalFocusSeatId = isPodLayout && !isSpectator && me && podVisibleCount >= 2 ? me.playerId : null
 
   useEffect(() => {
     const prev = prevStackCountRef.current
@@ -493,7 +495,11 @@ export default function GameScreen() {
               {t('game', 'turn')} {game.turn}
             </span>
             <PhaseName step={game.step ?? ''} />
-            <PhaseBar step={game.step ?? ''} showHandToggle={!isSpectator && !settings.handRail && !settings.handRow} />
+            <PhaseBar
+              step={game.step ?? ''}
+              showHandToggle={!isSpectator && !settings.handRail && !settings.handRow}
+              podFocusSeatId={podLocalFocusSeatId}
+            />
           </div>
         )
       }

@@ -13,6 +13,7 @@ import {
   setSetting,
   useStore,
 } from '../state/store'
+import { useFullscreen } from '../utils/fullscreen'
 import { useTranslation } from '../i18n'
 import { soundManager } from '../audio/soundManager'
 import Icon from '../ui/Icon'
@@ -58,6 +59,7 @@ export default function GameMenu({ onSkip, podDrawers = null }: GameMenuProps = 
   const [showSettings, setShowSettings] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
   const [showReport, setShowReport] = useState(false)
+  const [isFullscreenActive, toggleFullscreen] = useFullscreen()
 
   const me = game?.players?.find((p) => p.controlled)
   const alone = everyoneElseLeft(game?.players)
@@ -438,6 +440,13 @@ export default function GameMenu({ onSkip, podDrawers = null }: GameMenuProps = 
               }}
             >
               <Icon name="bug" size={13} /> {t('system', 'report_title')}
+            </MenuItem>
+            <MenuItem
+              data-testid="game-menu-fullscreen"
+              title={isFullscreenActive ? t('game', 'exit_fullscreen') : t('game', 'enter_fullscreen')}
+              onClick={() => void toggleFullscreen()}
+            >
+              <Icon name="maximize" size={13} /> {isFullscreenActive ? t('game', 'exit_fullscreen') : t('game', 'enter_fullscreen')}
             </MenuItem>
           </div>
         </>

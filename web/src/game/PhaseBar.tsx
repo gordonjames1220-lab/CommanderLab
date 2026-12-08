@@ -1,14 +1,14 @@
 import { useTranslation } from '../i18n'
 import { STEPS, STEP_GROUPS, activeStepIndex, isDamageStep, usePhaseStopToggles } from './phaseSteps'
 import { useChangeFlag } from './useChangeFlag'
-import { toggleHandHidden, useStore } from '../state/store'
-import { useFullscreen } from '../utils/fullscreen'
+import { toggleHandHidden, togglePodFocusedSeat, useStore } from '../state/store'
 import Icon from '../ui/Icon'
 import './PhaseBar.css'
 
 export interface PhaseBarProps {
   step: string
   showHandToggle?: boolean
+  podFocusSeatId?: string | null
 }
 
 export function PhaseName({ step }: { step: string }) {
@@ -29,17 +29,18 @@ export function PhaseName({ step }: { step: string }) {
   )
 }
 
-export default function PhaseBar({ step, showHandToggle }: PhaseBarProps) {
+export default function PhaseBar({ step, showHandToggle, podFocusSeatId = null }: PhaseBarProps) {
   const { t } = useTranslation()
   const activeIdx = activeStepIndex(step)
   const { phaseStops, toggleStop, toggleOpponentStop } = usePhaseStopToggles()
   const [wiping, clearWipe] = useChangeFlag(step)
   const handHidden = useStore((s) => s.handHidden)
+  const focusedSeatId = useStore((s) => s.podFocusedSeatId)
   const storeCanToggleHand = useStore(
     (s) => !!s.game?.players?.some((p) => p.controlled) && !s.settings.handRail && !s.settings.handRow,
   )
   const canToggleHand = showHandToggle ?? storeCanToggleHand
-  const [isFullscreenActive, toggleFullscreen] = useFullscreen()
+  const isLocalSeatFocused = !!podFocusSeatId && focusedSeatId === podFocusSeatId
 
   return (
     <div className="phase-bar" role="navigation" aria-label={t('game', 'phase')}>
@@ -88,33 +89,39 @@ export default function PhaseBar({ step, showHandToggle }: PhaseBarProps) {
           </span>
         )
       })}
-      <span className="phase-sep" aria-hidden="true">|</span>
-      <span className="phase-bar-actions">
-        {canToggleHand && (
-          <button
-            type="button"
-            className={`phase-bar-action${handHidden ? ' is-active' : ''}`}
-            data-testid="hand-visibility-toggle"
-            aria-pressed={handHidden}
-            aria-label={t('board', handHidden ? 'hand_show' : 'hand_hide')}
-            title={t('board', handHidden ? 'hand_show' : 'hand_hide')}
-            onClick={() => toggleHandHidden()}
-          >
-            <Icon name={handHidden ? 'eye' : 'eyeOff'} size={13} />
-          </button>
-        )}
-        <button
-          type="button"
-          className={`phase-bar-action${isFullscreenActive ? ' is-active' : ''}`}
-          data-testid="fullscreen-toggle"
-          aria-pressed={isFullscreenActive}
-          aria-label={isFullscreenActive ? t('game', 'exit_fullscreen') : t('game', 'enter_fullscreen')}
-          title={isFullscreenActive ? t('game', 'exit_fullscreen') : t('game', 'enter_fullscreen')}
-          onClick={() => void toggleFullscreen()}
-        >
-          <Icon name="maximize" size={13} />
-        </button>
-      </span>
+      {(canToggleHand || !!podFocusSeatId) && (
+        <>
+          <span className="phase-sep" aria-hidden="true">|</span>
+          <span className="phase-bar-actions">
+            {canToggleHand && (
+              <button
+                type="button"
+                className={`phase-bar-action${handHidden ? ' is-active' : ''}`}
+                data-testid="hand-visibility-toggle"
+                aria-pressed={handHidden}
+                aria-label={t('board', handHidden ? 'hand_show' : 'hand_hide')}
+                title={t('board', handHidden ? 'hand_show' : 'hand_hide')}
+                onClick={() => toggleHandHidden()}
+              >
+                <Icon name={handHidden ? 'eye' : 'eyeOff'} size={13} />
+              </button>
+            )}
+            {podFocusSeatId && (
+              <button
+                type="button"
+                className={`phase-bar-action${isLocalSeatFocused ? ' is-active' : ''}`}
+                data-testid="seat-focus-toggle"
+                aria-pressed={isLocalSeatFocused}
+                aria-label={t('board', isLocalSeatFocused ? 'pod_focus_4box' : 'seat_focus')}
+                title={t('board', isLocalSeatFocused ? 'pod_focus_4box' : 'seat_focus')}
+                onClick={() => togglePodFocusedSeat(podFocusSeatId)}
+              >
+                <Icon name={isLocalSeatFocused ? 'grid' : 'maximize'} size={13} />
+              </button>
+            )}
+          </span>
+        </>
+      )}
     </div>
   )
 }
