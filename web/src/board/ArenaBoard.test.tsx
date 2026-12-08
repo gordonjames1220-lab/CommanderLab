@@ -1,12 +1,16 @@
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import ArenaBoard from './ArenaBoard'
-import { setSeatFocus, setSetting } from '../state/store'
+import { setHandHidden, setSeatFocus, setSetting } from '../state/store'
+import { setLanguage } from '../i18n'
 import { makeCard, makeGameView, makePlayer } from '../__fixtures__/gameViews'
 import type { CardView, GameView } from '../net/types'
 
 describe('ArenaBoard', () => {
-  afterEach(() => cleanup())
+  afterEach(() => {
+    setHandHidden(false)
+    cleanup()
+  })
 
   function makeCommander(id: string, name: string): CardView {
     return {
@@ -137,11 +141,38 @@ describe('ArenaBoard', () => {
         makePlayer({ playerId: 'p4', name: 'Dave', controlled: false, commandList: [] }),
       ],
     })
-    const { container } = render(<ArenaBoard game={game} />)
+    const { container, queryByTestId } = render(<ArenaBoard game={game} />)
     expect(container.querySelectorAll('.arena-opp-cell').length).toBe(3)
     const bottom = container.querySelector('.arena-board > .board-zone')
     expect(bottom).not.toBeNull()
     expect(container.querySelector('[data-testid="hand-bar"]')).toBeNull()
+    expect(queryByTestId('hand-visibility-toggle')).toBeNull()
+    expect(queryByTestId('hand-restore-pill')).toBeNull()
+  })
+
+  it('toggles HandBar visibility from local .pz-bottom-row and restores via compact pill', () => {
+    setLanguage('en')
+    const game = multiplayerGame({
+      myPlayerId: 'p1',
+      myHand: {
+        'h-1': makeCard({ id: 'h-1', name: 'Lightning Bolt', parentId: 'h-1' }),
+      },
+    })
+    const { container, getByTestId, queryByTestId } = render(<ArenaBoard game={game} />)
+    const toggle = getByTestId('hand-visibility-toggle')
+    expect(toggle.closest('.pz-bottom-row')).not.toBeNull()
+    expect(getByTestId('hand-bar')).not.toBeNull()
+
+    fireEvent.click(toggle)
+    expect(queryByTestId('hand-bar')).toBeNull()
+    expect(container.querySelector('.arena-board')?.classList.contains('has-hand-collapsed')).toBe(true)
+    const pill = getByTestId('hand-restore-pill')
+    expect(pill.textContent).toContain('Show hand (1)')
+
+    fireEvent.click(pill)
+    expect(getByTestId('hand-bar')).not.toBeNull()
+    expect(queryByTestId('hand-restore-pill')).toBeNull()
+    setLanguage('es')
   })
 
   describe('seat focus', () => {

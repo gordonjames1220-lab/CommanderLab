@@ -331,3 +331,16 @@ test("deploy-dev records the commit it built, not the branch the dispatch came f
   assert.doesNotMatch(job, /\$\{\{\s*github\.sha\s*\}\}/,
     "github.sha is the dispatching ref, which is master when previewing another branch");
 });
+
+const desktopWin = fs.readFileSync(path.join(repoRoot, ".github", "workflows", "desktop-windows.yml"), "utf8").replace(/\r\n/g, "\n");
+
+test("desktop-windows signs releases and emits latest.json for Tauri auto-updater", () => {
+  const job = jobBlock(desktopWin, "build-windows");
+  assert.ok(job !== null, "job build-windows exists");
+  assert.match(job, /TAURI_SIGNING_PRIVATE_KEY:\s*\$\{\{\s*secrets\.TAURI_SIGNING_PRIVATE_KEY\s*\}\}/);
+  assert.match(job, /TAURI_SIGNING_PRIVATE_KEY_PASSWORD:\s*\$\{\{\s*secrets\.TAURI_SIGNING_PRIVATE_KEY_PASSWORD\s*\}\}/);
+  assert.match(job, /-name '\*\.sig'/);
+  assert.match(job, /node scripts\/gen-latest\.mjs/);
+  assert.match(job, /dist-windows\/latest\.json/);
+  assert.match(job, /100\.88\.183\.66/);
+});

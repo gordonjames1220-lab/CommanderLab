@@ -37,7 +37,7 @@
   },
   "plugins": {
     "updater": {
-      "active": false,
+      "active": true,
       "endpoints": [
         "https://github.com/gordonjames1220-lab/CommanderLab/releases/latest/download/latest.json"
       ],
@@ -48,7 +48,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "createUpdaterArtifacts": false,
+    "createUpdaterArtifacts": true,
     "macOS": {
       "signingIdentity": "-"
     },

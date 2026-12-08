@@ -67,17 +67,23 @@ describe('defaultEndpoints', () => {
 })
 
 describe('launcher CommanderLab Tauri bundle metadata', () => {
-  it('configures CommanderLab branding, titles, updater opt-out, and existing icon assets', () => {
+  it('configures CommanderLab branding, titles, GitHub auto-updater, and existing icon assets', () => {
     const conf = JSON.parse(readFileSync(join(TAURI_DIR, 'tauri.conf.json'), 'utf8')) as {
       productName: string
       identifier: string
       app: { windows: Array<{ label: string; title: string }> }
-      plugins: { updater: { active: boolean } }
-      bundle: { icon: string[] }
+      plugins: { updater: { active: boolean; endpoints: string[]; pubkey: string; dialog: boolean } }
+      bundle: { icon: string[]; createUpdaterArtifacts: boolean }
     }
     expect(conf.productName).toBe('CommanderLab')
     expect(conf.identifier).toBe('app.commanderlab.desktop')
-    expect(conf.plugins.updater.active).toBe(false)
+    expect(conf.plugins.updater.active).toBe(true)
+    expect(conf.plugins.updater.dialog).toBe(false)
+    expect(conf.plugins.updater.endpoints).toContain(
+      'https://github.com/gordonjames1220-lab/CommanderLab/releases/latest/download/latest.json',
+    )
+    expect(conf.plugins.updater.pubkey.trim().length).toBeGreaterThan(0)
+    expect(conf.bundle.createUpdaterArtifacts).toBe(true)
     for (const win of conf.app.windows) {
       expect(win.title).toBe('CommanderLab')
     }

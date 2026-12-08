@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import GameBoard from './GameBoard'
 import { getState, setState } from '../state/store'
 import { makeCard, makeGameView, makePermanent, makePlayer } from '../__fixtures__/gameViews'
@@ -42,10 +42,10 @@ function controlledGame(): GameView {
 
 describe('GameBoard bajo control del turno ajeno (Mindslaver)', () => {
   beforeEach(() => {
-    setState({ game: null, gameId: null, switchedHandKey: null })
+    setState({ game: null, gameId: null, switchedHandKey: null, handHidden: false, feedback: null })
   })
   afterEach(() => {
-    setState({ game: null, gameId: null, switchedHandKey: null })
+    setState({ game: null, gameId: null, switchedHandKey: null, handHidden: false, feedback: null })
     cleanup()
   })
 
@@ -106,6 +106,43 @@ describe('GameBoard bajo control del turno ajeno (Mindslaver)', () => {
 
     fireEvent.click(getByTestId('hand-switch-btn'))
     expect(getState().switchedHandKey).toBeNull()
+    expect(container.querySelector('[data-testid="hand-bar"] [data-card-id="my-hand"]')).not.toBeNull()
+  })
+
+  it('collapses HandBar in 1v1 from .pz-bottom-row, restores via pill, and stays visible during mulligan', () => {
+    setState({ game: controlledGame(), gameId: 'g-1' })
+    const { container, getByTestId, queryByTestId } = render(<GameBoard game={getState().game} />)
+
+    fireEvent.click(getByTestId('hand-visibility-toggle'))
+    expect(getState().handHidden).toBe(true)
+    expect(queryByTestId('hand-bar')).toBeNull()
+    expect(getByTestId('hand-restore-pill')).not.toBeNull()
+
+    // Mulligan decision forces HandBar visible & raised even while handHidden is set
+    act(() => {
+      setState({
+        feedback: {
+          method: 'GAME_ASK',
+          gameId: 'g-1',
+          title: 'Mulligan',
+          message: 'Keep opening hand?',
+          mode: 'boolean',
+          options: [],
+          min: 0,
+          max: 0,
+          isMulligan: true,
+        },
+      })
+    })
+    expect(getByTestId('hand-bar').classList.contains('is-raised')).toBe(true)
+    expect(queryByTestId('hand-restore-pill')).toBeNull()
+
+    act(() => {
+      setState({ feedback: null })
+    })
+    expect(queryByTestId('hand-bar')).toBeNull()
+    fireEvent.click(getByTestId('hand-restore-pill'))
+    expect(getState().handHidden).toBe(false)
     expect(container.querySelector('[data-testid="hand-bar"] [data-card-id="my-hand"]')).not.toBeNull()
   })
 })

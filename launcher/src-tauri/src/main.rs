@@ -562,17 +562,32 @@ fn error_code(message: &str) -> String {
     }
 }
 
+fn should_check_for_update_with<F>(skip_flag: bool, env_get: F) -> bool
+where
+    F: Fn(&str) -> Option<String>,
+{
+    if skip_flag {
+        return false;
+    }
+    !first_non_empty(&["COMMANDERLAB_SKIP_UPDATE", "NEXUS_SKIP_UPDATE"], &env_get)
+        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+}
+
 fn bootstrap_or_update(app: &AppHandle) -> Result<(), String> {
     let cfg = load_desktop_config(app);
-    if !cfg.local_server {
-        return launch_remote_or_fallback(app, &cfg);
-    }
-    let skip = *app.state::<Bootstrap>().skip_update.lock().unwrap();
-    if !skip {
+    let skip = *app
+        .state::<Bootstrap>()
+        .skip_update
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if should_check_for_update_with(skip, |k| std::env::var(k).ok()) {
         if let Some(info) = check_for_update(app)? {
             emit_state(app, "update-available", Some("app"), Some(info));
             return Ok(());
         }
+    }
+    if !cfg.local_server {
+        return launch_remote_or_fallback(app, &cfg);
     }
     bootstrap(app)
 }
@@ -611,13 +626,18 @@ fn launch_remote_or_fallback(app: &AppHandle, cfg: &DesktopConfig) -> Result<(),
     Ok(())
 }
 
-const UPDATE_CHECK_INTERVAL_SECS: u64 = 24 * 3600;
+const UPDATE_CHECK_INTERVAL_SECS: u64 = 3600;
 
 fn update_check_due_secs(last: u64, now: u64) -> bool {
     now.saturating_sub(last) >= UPDATE_CHECK_INTERVAL_SECS
 }
 
 fn update_check_due(app: &AppHandle) -> bool {
+    if first_non_empty(&["COMMANDERLAB_FORCE_UPDATE_CHECK"], &|k| std::env::var(k).ok())
+        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+    {
+        return true;
+    }
     let last: u64 = std::fs::read_to_string(data_root(app).join("updater-last-check"))
         .ok()
         .and_then(|s| s.trim().parse().ok())
@@ -630,9 +650,11 @@ fn update_check_due(app: &AppHandle) -> bool {
 }
 
 fn mark_update_checked(app: &AppHandle) {
+    let dir = data_root(app);
+    let _ = std::fs::create_dir_all(&dir);
     if let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
         let _ = std::fs::write(
-            data_root(app).join("updater-last-check"),
+            dir.join("updater-last-check"),
             now.as_secs().to_string(),
         );
     }
@@ -948,6 +970,7 @@ fn apply_update(app: AppHandle) {
                 )
                 .await
                 .map_err(|e| e.to_string())?;
+            kill_all(&app.state::<Processes>());
             update.install(&bytes).map_err(|e| e.to_string())?;
             app.restart();
             #[allow(unreachable_code)]
@@ -1082,9 +1105,10 @@ fn main() {
 mod tests {
     use super::{
         build_desktop_globals_script, build_remote_entry_url, error_code, normalize_endpoint_url,
-        parse_desktop_config_json, resolve_desktop_config_with, rotate_log, update_check_due_secs,
-        wait_log, Contract, DEFAULT_PROXY_URL, DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT,
-        DEFAULT_WEB_URL, UPDATE_CHECK_INTERVAL_SECS,
+        parse_desktop_config_json, resolve_desktop_config_with, rotate_log,
+        should_check_for_update_with, update_check_due_secs, wait_log, Contract,
+        DEFAULT_PROXY_URL, DEFAULT_SERVER_HOST, DEFAULT_SERVER_PORT, DEFAULT_WEB_URL,
+        UPDATE_CHECK_INTERVAL_SECS,
     };
 
     const CONTRACT_BASE: &str = r#"{
@@ -1184,6 +1208,26 @@ mod tests {
         assert!(update_check_due_secs(100, 100 + UPDATE_CHECK_INTERVAL_SECS));
         assert!(!update_check_due_secs(100, 100 + UPDATE_CHECK_INTERVAL_SECS - 1));
         assert!(!update_check_due_secs(200, 100));
+    }
+
+    #[test]
+    fn update_check_runs_unless_skipped_by_user_or_env() {
+        assert!(should_check_for_update_with(false, |_| None));
+        assert!(!should_check_for_update_with(true, |_| None));
+        assert!(!should_check_for_update_with(false, |k| {
+            if k == "COMMANDERLAB_SKIP_UPDATE" {
+                Some("1".to_string())
+            } else {
+                None
+            }
+        }));
+        assert!(!should_check_for_update_with(false, |k| {
+            if k == "COMMANDERLAB_SKIP_UPDATE" {
+                Some("true".to_string())
+            } else {
+                None
+            }
+        }));
     }
 
     #[test]

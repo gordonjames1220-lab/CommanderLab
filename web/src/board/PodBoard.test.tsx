@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import PodBoard from './PodBoard'
 import { PRIORITY_HIGHLIGHT_DEBOUNCE_MS, podQuadrantOrder } from './TwoHeadedBoard'
 import { setLanguage } from '../i18n'
-import { setSetting } from '../state/store'
+import { setHandHidden, setSetting } from '../state/store'
 import TurnOrderRing from './TurnOrderRing'
 import CommanderDamageMatrix, { COMMANDER_LETHAL } from '../game/CommanderDamageMatrix'
 import { commanderDamageRule, commanderInfoRule, makeCard, makeGameView, makePermanent, makePlayer } from '../__fixtures__/gameViews'
@@ -20,6 +20,7 @@ describe('PodBoard', () => {
   afterEach(() => {
     cleanup()
     resetCommanderMemory()
+    setHandHidden(false)
   })
 
   function makeCommander(id: string, name: string, castCount = 0, extraRules: string[] = []): CardView {
@@ -1286,6 +1287,64 @@ describe('PodBoard', () => {
 
     fireEvent.click(getByTestId('pod-focus-4box'))
     expect(queryByTestId('pod-seat-switcher')).toBeNull()
+    unmount()
+    setLanguage('es')
+  })
+
+  it('toggles local HandBar visibility beside seat-focus and restores via compact pill even when focused on another seat', () => {
+    setLanguage('en')
+    const game = makeGameView({
+      activePlayerId: 'p-alice',
+      myPlayerId: 'p-alice',
+      myHand: {
+        'h-1': makeCard({ id: 'h-1', name: 'Sol Ring', parentId: 'h-1' }),
+        'h-2': makeCard({ id: 'h-2', name: 'Arcane Signet', parentId: 'h-2' }),
+      },
+      players: [
+        makePlayer({ playerId: 'p-alice', name: 'Alice', controlled: true, isActive: true, commandList: [] }),
+        makePlayer({ playerId: 'p-bob', name: 'Bob', commandList: [] }),
+        makePlayer({ playerId: 'p-carol', name: 'Carol', commandList: [] }),
+        makePlayer({ playerId: 'p-dave', name: 'Dave', commandList: [] }),
+      ],
+    })
+
+    const { container, getByTestId, queryByTestId, unmount } = render(<PodBoard game={game} />)
+
+    const aliceControls = getByTestId('seat-controls-p-alice')
+    const aliceFocusBtn = getByTestId('seat-focus-p-alice')
+    const handToggle = getByTestId('hand-visibility-toggle')
+    expect(aliceControls.closest('.pz-bottom-row')).not.toBeNull()
+    expect(aliceFocusBtn.nextElementSibling).toBe(handToggle)
+    expect(handToggle.getAttribute('aria-pressed')).toBe('false')
+    expect(handToggle.getAttribute('aria-label')).toBe('Hide hand')
+    expect(container.querySelectorAll('[data-testid="hand-visibility-toggle"]').length).toBe(1)
+    expect(getByTestId('hand-bar')).not.toBeNull()
+    expect(queryByTestId('hand-restore-pill')).toBeNull()
+
+    // Collapse HandBar out of the board layout
+    fireEvent.click(handToggle)
+    expect(handToggle.getAttribute('aria-pressed')).toBe('true')
+    expect(handToggle.getAttribute('aria-label')).toBe('Show hand')
+    expect(queryByTestId('hand-bar')).toBeNull()
+    expect(container.querySelector('.pod-board')?.classList.contains('has-hand-collapsed')).toBe(true)
+    const pill = getByTestId('hand-restore-pill')
+    expect(pill.textContent).toContain('Show hand (2)')
+
+    // Focus another seat while hand is hidden: restore pill stays available and pops hand back up
+    fireEvent.click(getByTestId('seat-focus-p-bob'))
+    expect(queryByTestId('hand-bar')).toBeNull()
+    fireEvent.click(getByTestId('hand-restore-pill'))
+    expect(getByTestId('hand-bar')).not.toBeNull()
+    expect(queryByTestId('hand-restore-pill')).toBeNull()
+    expect(container.querySelector('.pod-board')?.classList.contains('has-hand-collapsed')).toBe(false)
+
+    // Return to 4-box and toggle off/on directly via the header toggle button
+    fireEvent.click(getByTestId('pod-focus-4box'))
+    fireEvent.click(getByTestId('hand-visibility-toggle'))
+    expect(queryByTestId('hand-bar')).toBeNull()
+    fireEvent.click(getByTestId('hand-visibility-toggle'))
+    expect(getByTestId('hand-bar')).not.toBeNull()
+
     unmount()
     setLanguage('es')
   })

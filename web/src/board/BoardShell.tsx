@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useEffect } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { CardView } from '../net/types'
 import HandBar from './HandBar'
@@ -8,9 +8,12 @@ import FloatingCardPreview from './FloatingCardPreview'
 import FlyingCardOverlay from './FlyingCardOverlay'
 import type { BoardPresenter } from './useBoardPresenter'
 import { BoardLayoutProvider } from './layout/BoardLayoutProvider'
+import { BOARD_RELAYOUT_EVENT } from './layout/relayout'
 import type { BoardLayoutKind } from './layout/solveBoardLayout'
-import { useStore, useSettings, isMulliganDecision } from '../state/store'
+import { setHandHidden, useStore, useSettings, isMulliganDecision } from '../state/store'
 import { useChromeActions } from '../game/chromeActions'
+import { useTranslation } from '../i18n'
+import Icon from '../ui/Icon'
 import './BoardShell.css'
 
 export interface BoardShellProps {
@@ -61,15 +64,26 @@ export function BoardColDivider() {
 /** Marco común de los tableros: tapete, montaje de HandBar y de las capas
  *  flotantes (preview + vuelos). El layout específico va en `children`. */
 export default function BoardShell({ className, testId, presenter, handBar = null, style, layout = 'standard', opponentsCappedByOwn = false, children }: BoardShellProps) {
+  const { t } = useTranslation()
   const setHandPromptSlot = useContext(HandPromptSlotContext)
   const raised = useStore((s) => isMulliganDecision(s.feedback))
+  const handHidden = useStore((s) => s.handHidden)
   const { handRail, handRailWidth, handRow } = useSettings()
   const sidePanelOpen = useChromeActions()?.sidePanelOpen ?? false
   const railed = handRail && !!handBar && !raised && !sidePanelOpen
   const rowed = handRow && !handRail && !!handBar && !raised
+  const handCollapsed = handHidden && !!handBar && !railed && !rowed && !raised
+  const handCardIds = handBar ? Object.keys(handBar.cards) : []
+  const hasTargetInHand = !!handBar?.targetIds && handCardIds.some((id) => handBar.targetIds!.has(id))
+  const hasPlayableInHand = !!handBar?.playableIds && handCardIds.some((id) => handBar.playableIds!.has(id))
+
+  useEffect(() => {
+    window.dispatchEvent(new Event(BOARD_RELAYOUT_EVENT))
+  }, [handCollapsed])
+
   return (
     <BoardLayoutProvider boardRef={presenter.boardRef} layout={layout} opponentsCappedByOwn={opponentsCappedByOwn}>
-    <div className={`board-shell board-surface ${className}${railed ? ' has-hand-rail' : ''}`} data-testid={testId} ref={presenter.boardRef} style={railed ? ({ ...style, '--hand-rail-w': `${handRailWidth}px` } as CSSProperties) : style}>
+    <div className={`board-shell board-surface ${className}${railed ? ' has-hand-rail' : ''}${handCollapsed ? ' has-hand-collapsed' : ''}`} data-testid={testId} ref={presenter.boardRef} style={railed ? ({ ...style, '--hand-rail-w': `${handRailWidth}px` } as CSSProperties) : style}>
       {children}
       {railed && handBar && (
         <HandRail
@@ -79,7 +93,7 @@ export default function BoardShell({ className, testId, presenter, handBar = nul
           targetIds={handBar.targetIds}
         />
       )}
-      {handBar && !railed && !rowed && (
+      {handBar && !railed && !rowed && !handCollapsed && (
         <HandBar
           cards={handBar.cards}
           onCardClick={handBar.onCardClick}
@@ -89,6 +103,19 @@ export default function BoardShell({ className, testId, presenter, handBar = nul
           raised={raised}
           promptSlotRef={setHandPromptSlot ?? undefined}
         />
+      )}
+      {handCollapsed && handBar && (
+        <button
+          type="button"
+          className={`hand-restore-pill${hasTargetInHand ? ' is-target' : ''}${hasPlayableInHand ? ' has-playable' : ''}`}
+          data-testid="hand-restore-pill"
+          aria-label={t('board', 'hand_show')}
+          title={t('board', 'hand_show')}
+          onClick={() => setHandHidden(false)}
+        >
+          <Icon name="chevronUp" size={12} />
+          <span>{t('board', 'hand_restore_label', { count: handCardIds.length })}</span>
+        </button>
       )}
       {rowed && handBar && (
         <HandRow

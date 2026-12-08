@@ -127,3 +127,41 @@
     transparent 100%
   );
 }
+
+/* ── Compact restore pill when HandBar is collapsed ────────────────────── */
+.hand-restore-pill {
+  position: absolute;
+  left: 50%;
+  bottom: max(var(--sp-1h), env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2h);
+  border: 1px solid var(--brand-line);
+  border-radius: var(--r-pill);
+  background: rgb(var(--ink-2-rgb) / 0.94);
+  color: var(--fg-1);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: var(--shadow-1);
+  pointer-events: auto;
+}
+
+.hand-restore-pill:hover {
+  border-color: var(--brand-fg);
+  color: var(--fg-hi);
+  background: var(--brand-surface);
+}
+
+.hand-restore-pill.has-playable {
+  border-color: var(--brand-fg);
+}
+
+.hand-restore-pill.is-target {
+  border-color: var(--gold-300);
+  color: var(--gold-300);
+}

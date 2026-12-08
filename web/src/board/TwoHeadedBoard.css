@@ -93,6 +93,10 @@
   justify-content: center;
 }
 
+.pod-board:not(.pod-board--bottom-full):not(.pod-board--focused) .hand-restore-pill {
+  left: 25%;
+}
+
 /* With 2-3 players the bottom-right cell collapses (display:none) and the
    player's cell takes the full bottom row — the hand must span it too,
    otherwise it sits stuck to the left half (see POD 3-player bug). */
@@ -220,6 +224,8 @@ html.fx-off .pod-cell > .pod-highlight-badges,
 html.fx-off .pod-highlight-tag,
 html.fx-off .pod-board .seat-header-controls,
 html.fx-off .pod-board .seat-focus-btn,
+html.fx-off .pod-board .hand-visibility-btn,
+html.fx-off .pod-board .hand-restore-pill,
 html.fx-off .pod-seat-switcher,
 html.fx-off .pod-focus-4box-btn,
 html.fx-off .pod-quick-switch-btn,

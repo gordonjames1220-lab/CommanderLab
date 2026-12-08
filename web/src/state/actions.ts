@@ -46,6 +46,15 @@ export function setSwitchedHandKey(key: string | null) {
   setState({ switchedHandKey: key })
 }
 
+/** Collapses or restores the local player's floating HandBar overlay. */
+export function setHandHidden(hidden: boolean) {
+  setState({ handHidden: hidden })
+}
+
+export function toggleHandHidden() {
+  setState({ handHidden: !getState().handHidden })
+}
+
 export function setSeatFocus(choice: { playerId: string; combatTurn: number | null } | null) {
   setState({ seatFocus: choice ? { gameId: getState().gameId, ...choice } : null })
 }
@@ -419,6 +428,7 @@ export function returnToLobby() {
     sideboardScreen: null,
     pendingSideboardScreen: null,
     elimination: null,
+    handHidden: false,
     error: null,
   })
 }
