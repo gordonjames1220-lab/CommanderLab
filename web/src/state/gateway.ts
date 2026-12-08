@@ -8,6 +8,7 @@ import { resetGameEventOrder } from './gameUtils'
 import { t } from '../i18n'
 import { versionMismatchOf, type VersionMismatch } from '../net/versionMismatch'
 import { cancelTournamentPanelJoin } from './events/tournament'
+import { cancelActionLoop } from './loopRunner'
 import { syncProfileOnConnect } from '../system/profileSync'
 import type { ProxyMessage, ServerLinkEnvelope } from '../net/types'
 
@@ -376,4 +377,5 @@ export function reset() {
   clearActiveConstruct()
   resetGameEventOrder()
   setState(initialState)
+  cancelActionLoop()
 }

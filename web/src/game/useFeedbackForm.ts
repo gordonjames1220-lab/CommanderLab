@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import * as cmds from '../net/commands'
-import { clearFeedback, recordDungeonRoom, setStoreError, useStore } from '../state/store'
+import { clearFeedback, recordDungeonRoom, recordLoopAction, setStoreError, useStore } from '../state/store'
 import { getState } from '../state/state'
 import type { FeedbackOption, FeedbackPrompt } from './feedback'
 import { ventureChoiceFromPrompt } from './dungeons'
@@ -138,6 +138,15 @@ export function useFeedbackForm(): UseFeedbackForm {
       if (result.ok && venture) {
         const me = getState().game?.players?.find((p) => p.controlled)?.name ?? ''
         recordDungeonRoom(current.gameId, me, venture.dungeon, venture.room)
+      }
+      if (result.ok && current.method === 'GAME_CHOOSE_ABILITY') {
+        recordLoopAction({
+          kind: 'option',
+          method: current.method,
+          optionId: option.id,
+          optionLabel: option.label,
+          label: option.label,
+        })
       }
       return result
     }, t('errors', 'send_failed'))

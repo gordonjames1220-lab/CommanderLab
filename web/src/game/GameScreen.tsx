@@ -14,7 +14,9 @@ import RewindBar from './RewindBar'
 import MobileSpectator from './MobileSpectator'
 import { useNarrowScreen } from './useNarrowScreen'
 import { useRewind, viewedSnapshot } from './rewind'
-import { getState, isRollbackVoteBlocking, maybeAutoPass, setStoreError, useGame, useSettings, useStore } from '../state/store'
+import { getState, isRollbackVoteBlocking, maybeAutoPass, recordLoopAction, setStoreError, useGame, useSettings, useStore } from '../state/store'
+import { describeLoopCardName } from './actionLoop'
+import LoopHelper from './LoopHelper'
 import { resolveSkipForSeatStops } from './seatPhaseStops'
 import FeedbackDialog from './FeedbackDialog'
 import UserRequestDialog from './UserRequestDialog'
@@ -231,8 +233,13 @@ export default function GameScreen() {
     if (e?.ctrlKey || e?.metaKey || e?.shiftKey) {
       await cmds.sendPlayerAction('HOLD_PRIORITY', gameId)
     }
+    const label = describeLoopCardName(game, id)
     const result = await cmds.sendPlayerUUID(id, gameId)
-    if (!result.ok) setStoreError(result.error ?? t('errors', 'send_failed'))
+    if (result.ok) {
+      recordLoopAction({ kind: 'uuid', uuid: id, label })
+    } else {
+      setStoreError(result.error ?? t('errors', 'send_failed'))
+    }
   }
 
   const crossZone = crossZonePlayables(game, feedback ?? undefined)
@@ -269,12 +276,18 @@ export default function GameScreen() {
     setBusy(true)
     perfMark('ack', 'pass')
     try {
+      const requiresStack = stackCount > 0
+      const passLabel = t('game', 'pass_priority').replace(/\s*[(（][^)）]*[)）]\s*$/, '')
       const result = await cmds.sendPlayerBoolean(false, gameId)
-      if (!result.ok) setStoreError(result.error ?? t('errors', 'send_failed'))
+      if (result.ok) {
+        recordLoopAction({ kind: 'pass', requiresStack, label: passLabel })
+      } else {
+        setStoreError(result.error ?? t('errors', 'send_failed'))
+      }
     } finally {
       setBusy(false)
     }
-  }, [gameId, busy, t])
+  }, [gameId, busy, stackCount, t])
 
   const pointerFocusRef = useRef(false)
   useEffect(() => {
@@ -498,6 +511,7 @@ export default function GameScreen() {
             <PhaseBar
               step={game.step ?? ''}
               showHandToggle={!isSpectator && !settings.handRail && !settings.handRow}
+              showLoopToggle={!isSpectator}
               podFocusSeatId={podLocalFocusSeatId}
             />
           </div>
@@ -634,6 +648,7 @@ export default function GameScreen() {
               )}
               <LowLifeVignette game={displayGame} />
               {settings.turnRecap && <TurnRecapStrip />}
+              <LoopHelper />
               <FeedbackOverlay />
               <ImpactOverlay />
               <CoinFlipOverlay />

@@ -9,6 +9,7 @@ export { handleMessage } from './eventHandler'
 export type { RollbackVote, RollbackVoter } from './rollbackVote'
 export { hideRollbackVote, dismissRollbackVote, isRollbackVoteBlocking } from './rollbackVote'
 export { dismissTurnRecap, clearError, setStoreError, clearFeedback, setSwitchedHandKey, setHandHidden, toggleHandHidden, setPodFocusedSeat, togglePodFocusedSeat, setSeatFocus, setSpotlight, setMyDeck, clearGameEnd, returnToLobby, concedeGame, concedeMatch, setSetting, cycleSeatPhaseStop, lockSeatPhaseStop, applyGameplayPreset, maybeAutoPass, setWatchingTable, openStagingTable, hideStaging, leaveStagingTable, removeStagingTable, startStagedMatch, appendLocalChatMessage, openRollbackDialog, closeRollbackDialog, requestRollback, voteRollback, requestUndo, armRollbackPending, disarmRollbackPending, isRollbackPending, recordDungeonRoom, sniffDungeonEntry, sniffSpeedLevel, sniffRoomDoor, sniffElimination, dismissElimination, enterTableChat, exitTableChat, enterTournamentChat, exitTournamentChat } from './actions'
+export { cancelActionLoop, clearRecordedLoop, dismissLoopStopNotice, recordLoopAction, resetActionLoop, setLoopPanelOpen, setRecordedLoopSteps, startActionLoop, toggleLoopRecording } from './loopRunner'
 
 // gancho de depuración para E2E (estado del store en vivo): solo builds dev
 import { getState as _getState, setState as _setState, listeners as _listeners } from './state'

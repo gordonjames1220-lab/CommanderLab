@@ -148,6 +148,11 @@ html.fx-off .phase-badge.active.phase-wipe {
   background: var(--brand-soft);
 }
 
+.phase-bar-action.has-loop-ready {
+  border-color: var(--gold-500);
+  color: var(--gold-300);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .phase-badge {
     transition: none;

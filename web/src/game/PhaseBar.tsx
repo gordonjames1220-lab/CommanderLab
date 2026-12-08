@@ -1,13 +1,15 @@
 import { useTranslation } from '../i18n'
 import { STEPS, STEP_GROUPS, activeStepIndex, isDamageStep, usePhaseStopToggles } from './phaseSteps'
 import { useChangeFlag } from './useChangeFlag'
-import { toggleHandHidden, togglePodFocusedSeat, useStore } from '../state/store'
+import { toggleHandHidden, togglePodFocusedSeat, setLoopPanelOpen, useStore } from '../state/store'
+import { detectRepeatedLoop } from './actionLoop'
 import Icon from '../ui/Icon'
 import './PhaseBar.css'
 
 export interface PhaseBarProps {
   step: string
   showHandToggle?: boolean
+  showLoopToggle?: boolean
   podFocusSeatId?: string | null
 }
 
@@ -29,18 +31,23 @@ export function PhaseName({ step }: { step: string }) {
   )
 }
 
-export default function PhaseBar({ step, showHandToggle, podFocusSeatId = null }: PhaseBarProps) {
+export default function PhaseBar({ step, showHandToggle, showLoopToggle, podFocusSeatId = null }: PhaseBarProps) {
   const { t } = useTranslation()
   const activeIdx = activeStepIndex(step)
   const { phaseStops, toggleStop, toggleOpponentStop } = usePhaseStopToggles()
   const [wiping, clearWipe] = useChangeFlag(step)
   const handHidden = useStore((s) => s.handHidden)
   const focusedSeatId = useStore((s) => s.podFocusedSeatId)
+  const actionLoop = useStore((s) => s.actionLoop)
+  const storeIsPlayer = useStore((s) => !!s.game?.players?.some((p) => p.controlled))
   const storeCanToggleHand = useStore(
     (s) => !!s.game?.players?.some((p) => p.controlled) && !s.settings.handRail && !s.settings.handRow,
   )
   const canToggleHand = showHandToggle ?? storeCanToggleHand
+  const canToggleLoop = showLoopToggle ?? storeIsPlayer
   const isLocalSeatFocused = !!podFocusSeatId && focusedSeatId === podFocusSeatId
+  const hasDetectedLoop = actionLoop.recordedSteps.length > 0 || detectRepeatedLoop(actionLoop.recentActions) != null
+  const isLoopActive = actionLoop.panelOpen || actionLoop.recording || actionLoop.status === 'running'
 
   return (
     <div className="phase-bar" role="navigation" aria-label={t('game', 'phase')}>
@@ -89,7 +96,7 @@ export default function PhaseBar({ step, showHandToggle, podFocusSeatId = null }
           </span>
         )
       })}
-      {(canToggleHand || !!podFocusSeatId) && (
+      {(canToggleHand || canToggleLoop || !!podFocusSeatId) && (
         <>
           <span className="phase-sep" aria-hidden="true">|</span>
           <span className="phase-bar-actions">
@@ -117,6 +124,19 @@ export default function PhaseBar({ step, showHandToggle, podFocusSeatId = null }
                 onClick={() => togglePodFocusedSeat(podFocusSeatId)}
               >
                 <Icon name={isLocalSeatFocused ? 'grid' : 'maximize'} size={13} />
+              </button>
+            )}
+            {canToggleLoop && (
+              <button
+                type="button"
+                className={`phase-bar-action${isLoopActive ? ' is-active' : ''}${hasDetectedLoop ? ' has-loop-ready' : ''}`}
+                data-testid="loop-helper-toggle"
+                aria-pressed={actionLoop.panelOpen}
+                aria-label={t('game', 'loop_title')}
+                title={t('game', 'loop_title')}
+                onClick={() => setLoopPanelOpen(!actionLoop.panelOpen)}
+              >
+                <Icon name="refresh" size={13} />
               </button>
             )}
           </span>

@@ -169,4 +169,39 @@ describe('associatedExiledCardNames', () => {
 
     expect(associatedExiledCardNames(hideaway, { game, faceDownLabel: 'Face-down card' })).toEqual(['Face-down card'])
   })
+
+  it('extracts XMage bracketed hyphen imprint hints and opponent battlefield Isochron Scepter links without matching Imprint oracle text', () => {
+    const oppScepter = makePermanent({
+      id: 'a1b20000-0000-0000-0000-000000000001',
+      controllerId: 'opp-1',
+      name: 'Isochron Scepter',
+      rules: [
+        'Imprint — When Isochron Scepter enters, you may exile an instant card with mana value 2 or less from your hand.',
+        "<br/><hintstart/><font color='blue'>[Imprinted card - Counterspell [c9f]]</font>",
+      ],
+    })
+    const myScepter = makePermanent({
+      id: 'f0010000-0000-0000-0000-000000000002',
+      controllerId: 'me-1',
+      name: 'Isochron Scepter',
+      rules: ['Imprint — When Isochron Scepter enters, you may exile an instant card with mana value 2 or less from your hand.'],
+    })
+    const game = makeGameView({
+      myPlayerId: 'me-1',
+      players: [
+        makePlayer({ playerId: 'me-1', name: 'Me', controlled: true, battlefield: { [myScepter.id!]: myScepter } }),
+        makePlayer({ playerId: 'opp-1', name: 'Opponent', controlled: false, battlefield: { [oppScepter.id!]: oppScepter } }),
+      ],
+      exiles: [
+        {
+          id: 'hashed-scepter',
+          name: 'Exile - Isochron Scepter [a1b]',
+          cards: { 'cs-1': makeCard({ id: 'cs-1', name: 'Counterspell' }) },
+        },
+      ],
+    })
+
+    expect(associatedExiledCardNames(oppScepter, { game })).toEqual(['Counterspell'])
+    expect(associatedExiledCardNames(myScepter, { game })).toEqual([])
+  })
 })

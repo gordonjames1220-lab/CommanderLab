@@ -8,6 +8,7 @@ import type { FeedbackPrompt } from '../game/feedback'
 import { getState, setState, setSetting } from '../state/store'
 import { perfClear, perfEntries } from '../system/perfProbe'
 import { makeCard, makeGameView, makePermanent, makePlayer } from '../__fixtures__/gameViews'
+import OpponentZone from './OpponentZone'
 
 vi.mock('./cardPositionRegistry', () => ({
   getPreviousCardPosition: vi.fn(() => undefined),
@@ -1150,5 +1151,56 @@ describe('CardSlot exiled and imprinted cards badge', () => {
     })
     const { container } = render(<CardSlot card={bear} showPt />)
     expect(container.querySelector('.designation-badge.is-exiled')).toBeNull()
+  })
+
+  it('shows a hoverable badge on an opponent Isochron Scepter and prevents triggering activation on click', () => {
+    const onOppCardClick = vi.fn()
+    const oppScepter = makePermanent({
+      id: 'c4e00000-0000-0000-0000-000000000001',
+      controllerId: 'opp-1',
+      name: 'Isochron Scepter',
+      cardTypes: ['Artifact'],
+      rules: [
+        'Imprint — When Isochron Scepter enters, you may exile an instant card with mana value 2 or less from your hand.',
+        "<font color='blue'>[Imprinted card - Dramatic Reversal [d12]]</font>",
+      ],
+    })
+    const opp = makePlayer({
+      playerId: 'opp-1',
+      name: 'Rival',
+      controlled: false,
+      battlefield: { [oppScepter.id!]: oppScepter },
+    })
+    const me = makePlayer({ playerId: 'me-1', name: 'Me', controlled: true, battlefield: {} })
+    setState({
+      game: makeGameView({
+        myPlayerId: 'me-1',
+        players: [me, opp],
+        exiles: [
+          {
+            id: 'scepter-exile-zone',
+            name: 'Isochron Scepter [c4e]',
+            cards: { 'dr-1': makeCard({ id: 'dr-1', name: 'Dramatic Reversal' }) },
+          },
+        ],
+      }),
+    })
+
+    const { container } = render(<OpponentZone player={opp} onCardClick={onOppCardClick} />)
+    const badge = container.querySelector('.designation-badge.is-exiled') as HTMLElement
+    expect(badge).not.toBeNull()
+
+    fireEvent.pointerEnter(badge)
+    const tip = document.querySelector('.badge-tip')
+    expect(tip).not.toBeNull()
+    expect(tip?.querySelector('.badge-tip-body')?.textContent).toContain('Dramatic Reversal')
+
+    fireEvent.pointerDown(badge)
+    fireEvent.mouseDown(badge)
+    fireEvent.click(badge)
+    expect(onOppCardClick).not.toHaveBeenCalled()
+
+    fireEvent.pointerLeave(badge)
+    expect(document.querySelector('.badge-tip')).toBeNull()
   })
 })

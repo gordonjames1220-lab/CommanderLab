@@ -30,6 +30,7 @@ import { notifyStagingRoster } from './stagingSounds'
 import { perfMark } from '../system/perfProbe'
 import { isRollbackPending } from './actions'
 import { applyRollbackOutcome } from './rollbackVote'
+import { onLoopServerEvent } from './loopRunner'
 
 export function handleMessage(msg: ProxyMessage) {
   switch (msg.type) {
@@ -44,6 +45,7 @@ export function handleMessage(msg: ProxyMessage) {
     }
     case 'disconnected':
       setState({ link: 'ok', linkAttempt: 0, phase: 'idle', connecting: false, game: null, gameId: null, gameChatId: null, tableChatId: null, tableChatTableId: null, tournamentChatId: null, tournamentChatTournamentId: null, playableIds: [], playableWindow: null, combat: null, feedback: null, lobby: null, roomChatId: null, sideboardScreen: null, pendingSideboardScreen: null, rollbackPendingFor: null, rollbackPendingAt: null, rollbackVote: null, resumingGameId: null, turnRecap: null, enteredThisTurn: {}, elimination: null })
+      onLoopServerEvent('disconnected')
       break
     case 'info':
       addLog('servidor', msg.message)
@@ -51,6 +53,7 @@ export function handleMessage(msg: ProxyMessage) {
     case 'error':
       setState({ error: translateError(msg.message) })
       addLog('error', msg.message)
+      onLoopServerEvent('error', undefined, msg.message)
       break
     case 'lobby': {
       const s = getState()
@@ -92,6 +95,7 @@ export function handleMessage(msg: ProxyMessage) {
       if (typeof msg.method !== 'string') break
       perfMark('event', msg.method, undefined, { gameId: msg.objectId ?? null })
       handleEvent(msg.method, msg.objectId ?? null, msg.data, msg.messageId)
+      onLoopServerEvent('event', msg.method)
       break
   }
 }

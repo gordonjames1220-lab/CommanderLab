@@ -5,6 +5,7 @@ import { loadActiveDeck } from '../persistence'
 import type { TurnRecap } from '../../game/turnRecap'
 import type { RollbackVote } from '../rollbackVote'
 import type { SeatPhaseStopsByPlayer } from '../../game/seatPhaseStops'
+import { INITIAL_ACTION_LOOP_STATE, type ActionLoopState } from '../../game/actionLoop'
 
 export interface CombatState {
   mode: 'attack' | 'block'
@@ -118,6 +119,7 @@ export interface GameSlice {
   elimination: EliminationState | null
   /** Arena-style 3-state ('off' | 'once' | 'locked') per-player phase stops. */
   seatPhaseStops: SeatPhaseStopsByPlayer
+  actionLoop: ActionLoopState
 }
 
 export const initialGame: GameSlice = {
@@ -156,4 +158,5 @@ export const initialGame: GameSlice = {
   waitingFor: null,
   elimination: null,
   seatPhaseStops: {},
+  actionLoop: INITIAL_ACTION_LOOP_STATE,
 }

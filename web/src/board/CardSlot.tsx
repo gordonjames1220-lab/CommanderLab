@@ -770,6 +770,7 @@ const showPtBadge =
               data-testid="exiled-badge"
               onClick={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
               tip={{
                 title: exiledCards.length === 1
                   ? t('board', 'designation_exiled_title')
