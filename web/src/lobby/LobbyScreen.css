@@ -72,6 +72,13 @@
   overflow: hidden;
 }
 
+.lobby-brand-heading-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1h);
+  min-width: 0;
+}
+
 .lobby-main-heading {
   margin: 0;
   font-size: var(--fs-base);

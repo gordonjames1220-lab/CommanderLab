@@ -14,6 +14,7 @@ import {
   detectRepeatedLoop,
   LOOP_PRESET_COUNTS,
   MAX_LOOP_ITERATIONS,
+  validateLoopSequence,
   type ActionLoopStopReason,
 } from './actionLoop'
 import { useTranslation } from '../i18n'
@@ -41,6 +42,10 @@ function stopNoticeText(
       return t('game', 'loop_stop_prompt', counts)
     case 'unavailable':
       return t('game', 'loop_stop_unavailable', counts)
+    case 'no_progress':
+      return t('game', 'loop_stop_no_progress', counts)
+    case 'non_loopable':
+      return t('game', 'loop_stop_non_loopable', counts)
     case 'turn_or_step_changed':
       return t('game', 'loop_stop_phase', counts)
     case 'error':
@@ -59,11 +64,19 @@ export default function LoopHelper() {
   const [countText, setCountText] = useState(() => String(loop.targetIterations || 10))
 
   const detected = useMemo(() => detectRepeatedLoop(loop.recentActions), [loop.recentActions])
-  const activeSteps = loop.recordedSteps.length > 0 ? loop.recordedSteps : (detected ?? [])
+  const activeSteps = useMemo(
+    () => (loop.recordedSteps.length > 0 ? loop.recordedSteps : (detected ?? [])),
+    [loop.recordedSteps, detected],
+  )
   const fromRecording = loop.recordedSteps.length > 0
   const parsedCount = clampLoopIterations(Number(countText))
   const me = game?.players?.find((p) => p.controlled)
-  const canStart = !!gameId && !!me && gameEnd == null && !loop.recording && activeSteps.length > 0
+  const seqValidation = useMemo(
+    () => (activeSteps.length > 0 ? validateLoopSequence(activeSteps) : null),
+    [activeSteps],
+  )
+  const canStart =
+    !!gameId && !!me && gameEnd == null && !loop.recording && activeSteps.length > 0 && (seqValidation?.ok ?? false)
 
   useEscape(() => {
     if (loop.status === 'running') cancelActionLoop()
@@ -244,6 +257,11 @@ export default function LoopHelper() {
           </div>
 
           <p className="loop-safety-hint">{t('game', 'loop_safety_hint')}</p>
+          {seqValidation && !seqValidation.ok && (
+            <p className="loop-safety-hint" data-testid="loop-invalid-hint" role="alert">
+              {t('game', 'loop_non_loopable_hint')}
+            </p>
+          )}
         </div>
       )}
     </>

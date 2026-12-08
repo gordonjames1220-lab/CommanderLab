@@ -18,6 +18,8 @@ export type ActionLoopStopReason =
   | 'opponent_priority'
   | 'prompt'
   | 'unavailable'
+  | 'no_progress'
+  | 'non_loopable'
   | 'turn_or_step_changed'
   | 'error'
   | 'game_over'
@@ -39,6 +41,7 @@ export interface ActionLoopState {
   stopReason: ActionLoopStopReason | null
   stopDetail: string | null
   awaitingServer: boolean
+  iterationBaseline: string | null
   panelOpen: boolean
 }
 
@@ -58,6 +61,7 @@ export const INITIAL_ACTION_LOOP_STATE: ActionLoopState = {
   stopReason: null,
   stopDetail: null,
   awaitingServer: false,
+  iterationBaseline: null,
   panelOpen: false,
 }
 
@@ -130,6 +134,157 @@ export function suggestedLoopSteps(loop: Pick<ActionLoopState, 'recordedSteps' |
 export function clampLoopIterations(raw: number): number {
   if (!Number.isFinite(raw)) return 1
   return Math.max(1, Math.min(MAX_LOOP_ITERATIONS, Math.floor(raw)))
+}
+
+export type LoopValidationResult =
+  | { ok: true }
+  | { ok: false; reason: ActionLoopStopReason; detail: string | null }
+
+/** Checks that an individual loop step carries the identifiers required to dispatch safely. */
+export function isValidLoopStep(step: LoopStep): boolean {
+  switch (step.kind) {
+    case 'uuid':
+      return typeof step.uuid === 'string' && step.uuid.trim().length > 0
+    case 'option':
+      return (
+        typeof step.method === 'string' &&
+        step.method.trim().length > 0 &&
+        (step.optionId.trim().length > 0 || normalizeLoopOptionLabel(step.optionLabel).length > 0)
+      )
+    case 'pass':
+      return true
+  }
+}
+
+/**
+ * Validates that a candidate sequence can actually repeat safely (non-empty, bounded length,
+ * valid step payloads, at least one non-pass action, and optional live precondition checks).
+ */
+export function validateLoopSequence(
+  steps: readonly LoopStep[],
+  ctx?: Partial<LoopSafetyContext>,
+): LoopValidationResult {
+  if (steps.length === 0) {
+    return { ok: false, reason: 'non_loopable', detail: 'empty' }
+  }
+  if (steps.length > MAX_RECORDED_LOOP_STEPS) {
+    return { ok: false, reason: 'non_loopable', detail: 'too_long' }
+  }
+  if (!steps.every(isValidLoopStep)) {
+    return { ok: false, reason: 'non_loopable', detail: 'invalid_step' }
+  }
+  if (!steps.some((step) => step.kind !== 'pass')) {
+    return { ok: false, reason: 'non_loopable', detail: 'pass_only' }
+  }
+
+  if (ctx?.gameEnd != null) {
+    return { ok: false, reason: 'game_over', detail: null }
+  }
+
+  if (ctx?.game != null) {
+    const me = ctx.game.players?.find((p) => p.controlled)
+    if (!me) {
+      return { ok: false, reason: 'unavailable', detail: null }
+    }
+    const opp = findOpponentPriorityName(ctx.game, ctx.waitingFor)
+    if (opp) {
+      return { ok: false, reason: 'opponent_priority', detail: opp }
+    }
+    if (ctx.rollbackVoteBlocking || ctx.userRequest != null) {
+      return { ok: false, reason: 'prompt', detail: null }
+    }
+
+    const first = steps[0]
+    if (ctx.feedback != null) {
+      if (
+        first.kind === 'option' &&
+        ctx.feedback.method === first.method &&
+        ctx.feedback.method === 'GAME_CHOOSE_ABILITY' &&
+        findMatchingLoopOption(ctx.feedback.options, first)
+      ) {
+        return { ok: true }
+      }
+      return { ok: false, reason: 'prompt', detail: ctx.feedback.message || ctx.feedback.title || null }
+    }
+
+    if (!me.hasPriority) {
+      return { ok: false, reason: 'unavailable', detail: first.label }
+    }
+    if (first.kind === 'option') {
+      return { ok: false, reason: 'unavailable', detail: first.label }
+    }
+    if (first.kind === 'uuid' && ctx.playableIds && !ctx.playableIds.includes(first.uuid)) {
+      return { ok: false, reason: 'unavailable', detail: first.label }
+    }
+    if (first.kind === 'pass' && first.requiresStack && Object.keys(ctx.game.stack ?? {}).length === 0) {
+      return { ok: false, reason: 'unavailable', detail: first.label }
+    }
+  }
+
+  return { ok: true }
+}
+
+function serializeCounters(counters: readonly { name: string; count: number }[] | undefined): string {
+  if (!counters || counters.length === 0) return ''
+  return [...counters]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((c) => `${c.name}:${c.count}`)
+    .join(',')
+}
+
+/**
+ * Produces a deterministic fingerprint of observable game-state progress
+ * (life, mana pools, counters, zone counts/cards, stack, and permanent tap/status state)
+ * while ignoring volatile timer/cycle counters.
+ */
+export function loopStateFingerprint(game: GameView | null | undefined): string | null {
+  if (!game) return null
+  const players = (game.players ?? []).map((p) => {
+    const mp = p.manaPool
+    const mana = mp
+      ? [mp.white ?? 0, mp.blue ?? 0, mp.black ?? 0, mp.red ?? 0, mp.green ?? 0, mp.colorless ?? 0].join(':')
+      : '0:0:0:0:0:0'
+    const perms = Object.entries(p.battlefield ?? {})
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([id, perm]) => [
+        id,
+        perm.name ?? '',
+        perm.tapped ? 1 : 0,
+        perm.flipped ? 1 : 0,
+        perm.transformed ? 1 : 0,
+        perm.phasedIn === false ? 0 : 1,
+        perm.damage ?? 0,
+        perm.power ?? '',
+        perm.toughness ?? '',
+        perm.summoningSickness ? 1 : 0,
+        serializeCounters(perm.counters),
+        [...(perm.attachments ?? [])].sort().join(','),
+      ])
+    return {
+      id: p.playerId,
+      life: p.life,
+      hasLeft: p.hasLeft ? 1 : 0,
+      mana,
+      counters: serializeCounters(p.counters),
+      handCount: p.handCount,
+      libraryCount: p.libraryCount,
+      graveyard: Object.keys(p.graveyard ?? {}).sort(),
+      exile: Object.keys(p.exile ?? {}).sort(),
+      battlefield: perms,
+    }
+  })
+  return JSON.stringify({
+    players,
+    myHand: Object.keys(game.myHand ?? {}).sort(),
+    stack: Object.keys(game.stack ?? {}).sort(),
+    exiles: [...(game.exiles ?? [])]
+      .sort((a, b) => (a.id ?? '').localeCompare(b.id ?? ''))
+      .map((ex) => [ex.id ?? '', Object.keys(ex.cards ?? {}).sort()]),
+  })
+}
+
+export function hasLoopStateProgressed(baseline: string | null, current: string | null): boolean {
+  return baseline !== null && current !== null && baseline !== current
 }
 
 export function findMatchingLoopOption(
@@ -207,6 +362,13 @@ export function evaluateLoopSafety(loop: ActionLoopState, ctx: LoopSafetyContext
   const step = loop.runSteps[loop.stepIndex]
   if (!step) {
     return { kind: 'stop', reason: 'unavailable', detail: null }
+  }
+
+  if (!loop.runSteps.some((s) => s.kind !== 'pass')) {
+    return { kind: 'stop', reason: 'non_loopable', detail: 'pass_only' }
+  }
+  if (!step || !isValidLoopStep(step)) {
+    return { kind: 'stop', reason: 'non_loopable', detail: step?.label ?? null }
   }
 
   if (feedback != null) {

@@ -641,6 +641,7 @@ function priorityStopReason(s: AppState, game: GameView): PriorityStopReason | n
 export function maybeAutoPass(game: GameView) {
   const s = getState()
   if (!s.settings.smartStops || !s.gameId) return
+  if (s.actionLoop.status !== 'idle') return
   const me = game.players?.find((p) => p.controlled)
   if (!me?.hasPriority) return
   // The window the server opened and that is still the one on screen: the

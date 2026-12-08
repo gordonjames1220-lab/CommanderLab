@@ -46,6 +46,7 @@ struct DesktopConfig {
     server_host: String,
     server_port: u16,
     local_server: bool,
+    desktop_version: String,
 }
 
 #[derive(Clone, Serialize)]
@@ -287,6 +288,7 @@ where
         server_host,
         server_port,
         local_server,
+        desktop_version: env!("CARGO_PKG_VERSION").to_string(),
     }
 }
 
@@ -323,9 +325,10 @@ fn build_remote_entry_url(base_web_url: &str, cfg: &DesktopConfig) -> String {
     let sep = if base_web_url.contains('?') { '&' } else { '?' };
     let server = format!("{}:{}", cfg.server_host, cfg.server_port);
     format!(
-        "{base_web_url}{sep}defaultProxy={}&defaultServer={}",
+        "{base_web_url}{sep}defaultProxy={}&defaultServer={}&desktopVersion={}",
         encode_query_component(&cfg.proxy_url),
-        encode_query_component(&server)
+        encode_query_component(&server),
+        encode_query_component(&cfg.desktop_version)
     )
 }
 
@@ -1278,10 +1281,13 @@ mod tests {
         });
         assert!(cfg.web_url.is_none());
         let remote = resolve_desktop_config_with(None, |_| None);
+        assert_eq!(remote.desktop_version, env!("CARGO_PKG_VERSION"));
         let entry = build_remote_entry_url(DEFAULT_WEB_URL, &remote);
         assert!(entry.starts_with("http://100.88.183.66:5173?defaultProxy="));
         assert!(entry.contains("defaultServer=100.88.183.66%3A17171"));
+        assert!(entry.contains(&format!("desktopVersion={}", env!("CARGO_PKG_VERSION"))));
         let script = build_desktop_globals_script(&remote);
         assert!(script.contains("\"proxyUrl\":\"http://100.88.183.66:8787\""));
+        assert!(script.contains(&format!("\"desktopVersion\":\"{}\"", env!("CARGO_PKG_VERSION"))));
     }
 }

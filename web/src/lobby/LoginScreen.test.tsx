@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LoginScreen from './LoginScreen'
 import { doConnect } from '../state/gateway'
@@ -149,6 +149,24 @@ describe('LoginScreen flag picker', () => {
     } finally {
       delete window.__COMMANDERLAB_DESKTOP__
       saveConn(null)
+    }
+  })
+
+  it('shows a compact version badge on the login screen for both web and desktop runtimes', () => {
+    const { getByTestId, rerender } = render(<LoginScreen />)
+    expect(getByTestId('version-badge').textContent).toMatch(/^v\d+\.\d+\.\d+$/)
+
+    window.__COMMANDERLAB_DESKTOP__ = { desktopVersion: '0.5.0' }
+    try {
+      rerender(<LoginScreen />)
+      act(() => {
+        window.dispatchEvent(new Event('commanderlab:desktop-config'))
+      })
+      const desktopBadge = getByTestId('version-badge')
+      expect(desktopBadge.textContent).toBe('v0.5.0')
+      expect(desktopBadge.getAttribute('data-runtime')).toBe('desktop')
+    } finally {
+      delete window.__COMMANDERLAB_DESKTOP__
     }
   })
 })

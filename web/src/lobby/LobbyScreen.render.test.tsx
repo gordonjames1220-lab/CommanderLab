@@ -157,4 +157,30 @@ describe('LobbyScreen', () => {
     expect(document.querySelector('.tables-group-playing .tables-grid')?.className).toContain('is-rows')
     expect(document.querySelector('.tables-group-waiting .tables-grid')?.className).not.toContain('is-rows')
   })
+
+  it('shows the compact version badge on the main tables screen only (hidden on decks/history/ranking tabs)', async () => {
+    window.__COMMANDERLAB_DESKTOP__ = { desktopVersion: '0.5.0' }
+    try {
+      show(withTables([tableOf('t1', 'Alpha night')]))
+      expect(screen.getByTestId('version-badge').textContent).toBe('v0.5.0')
+
+      const nav = document.querySelector<HTMLElement>('nav.lobby-top-nav')!
+      const buttons = Array.from(nav.querySelectorAll<HTMLButtonElement>('button.top-nav-btn'))
+      const byLabel = (re: RegExp) => buttons.find((b) => re.test(b.title))!
+
+      await act(async () => { fireEvent.click(byLabel(/mazos|decks/i)) })
+      expect(screen.queryByTestId('version-badge')).toBeNull()
+
+      await act(async () => { fireEvent.click(byLabel(/historial|history/i)) })
+      expect(screen.queryByTestId('version-badge')).toBeNull()
+
+      await act(async () => { fireEvent.click(byLabel(/clasificación|ranking/i)) })
+      expect(screen.queryByTestId('version-badge')).toBeNull()
+
+      await act(async () => { fireEvent.click(byLabel(/mesas|tables/i)) })
+      expect(screen.getByTestId('version-badge').textContent).toBe('v0.5.0')
+    } finally {
+      delete window.__COMMANDERLAB_DESKTOP__
+    }
+  })
 })

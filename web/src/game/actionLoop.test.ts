@@ -3,15 +3,20 @@ import {
   clampLoopIterations,
   detectRepeatedLoop,
   evaluateLoopSafety,
+  hasLoopStateProgressed,
   INITIAL_ACTION_LOOP_STATE,
+  loopStateFingerprint,
   MAX_LOOP_ITERATIONS,
+  validateLoopSequence,
   type LoopStep,
 } from './actionLoop'
 import {
   cancelActionLoop,
   handleMessage,
+  maybeAutoPass,
   recordLoopAction,
   resetActionLoop,
+  setSetting,
   setState,
   startActionLoop,
   getState,
@@ -35,6 +40,8 @@ function druidGame(over: {
   step?: string
   turn?: number
   playable?: string[]
+  greenMana?: number
+  gameCycle?: number
 } = {}) {
   const druid = makePermanent({ id: DRUID_ID, controllerId: ME_ID, name: 'Devoted Druid' })
   const vizier = makePermanent({ id: VIZIER_ID, controllerId: ME_ID, name: 'Vizier of Remedies' })
@@ -51,6 +58,7 @@ function druidGame(over: {
     activePlayerId: ME_ID,
     activePlayerName: 'Alice',
     priorityPlayerName: over.oppPriority ? 'Bob' : 'Alice',
+    gameCycle: over.gameCycle ?? 1,
     stack,
     canPlayObjects: playable.length > 0 ? { objects: Object.fromEntries(playable.map((id) => [id, {}])) } : undefined,
     players: [
@@ -60,6 +68,7 @@ function druidGame(over: {
         controlled: true,
         isActive: true,
         hasPriority: over.mePriority ?? true,
+        manaPool: { white: 0, blue: 0, black: 0, red: 0, green: over.greenMana ?? 0, colorless: 0 },
         battlefield: { [DRUID_ID]: druid, [VIZIER_ID]: vizier },
       }),
       makePlayer({
@@ -158,6 +167,51 @@ describe('actionLoop pure detection and safety', () => {
     expect(clampLoopIterations(10_000_001)).toBe(10_000_000)
     expect(clampLoopIterations(99_999_999)).toBe(10_000_000)
   })
+
+  it('validates repeatable sequences and rejects pass-only, empty, or invalid steps', () => {
+    const druid: LoopStep = { kind: 'uuid', uuid: DRUID_ID, label: 'Devoted Druid' }
+    const pass: LoopStep = { kind: 'pass', requiresStack: true, label: 'Pass' }
+
+    expect(validateLoopSequence([])).toEqual({ ok: false, reason: 'non_loopable', detail: 'empty' })
+    expect(validateLoopSequence([pass])).toEqual({ ok: false, reason: 'non_loopable', detail: 'pass_only' })
+    expect(validateLoopSequence([pass, pass])).toEqual({ ok: false, reason: 'non_loopable', detail: 'pass_only' })
+    expect(validateLoopSequence([{ kind: 'uuid', uuid: '   ', label: 'Bad' }])).toEqual({
+      ok: false,
+      reason: 'non_loopable',
+      detail: 'invalid_step',
+    })
+    expect(
+      validateLoopSequence([druid, pass], {
+        game: druidGame({ mePriority: true, playable: [DRUID_ID] }),
+        playableIds: [DRUID_ID],
+      }),
+    ).toEqual({ ok: true })
+    expect(
+      validateLoopSequence([druid], {
+        game: druidGame({ mePriority: true, playable: [] }),
+        playableIds: [],
+      }),
+    ).toEqual({ ok: false, reason: 'unavailable', detail: 'Devoted Druid' })
+  })
+
+  it('detects observable state progress across mana, counters, life, zones, and tap changes while ignoring cycle counters', () => {
+    const base = loopStateFingerprint(druidGame({ greenMana: 0, gameCycle: 1 }))
+    const cycleOnly = loopStateFingerprint(druidGame({ greenMana: 0, gameCycle: 99 }))
+    const manaGained = loopStateFingerprint(druidGame({ greenMana: 1, gameCycle: 2 }))
+
+    const tappedGame = druidGame({ greenMana: 0 })
+    tappedGame.players![0].battlefield[DRUID_ID] = { ...tappedGame.players![0].battlefield[DRUID_ID], tapped: true }
+    const tappedFp = loopStateFingerprint(tappedGame)
+
+    const lifeLostGame = druidGame({ greenMana: 0 })
+    lifeLostGame.players![1].life = 19
+    const lifeFp = loopStateFingerprint(lifeLostGame)
+
+    expect(hasLoopStateProgressed(base, cycleOnly)).toBe(false)
+    expect(hasLoopStateProgressed(base, manaGained)).toBe(true)
+    expect(hasLoopStateProgressed(base, tappedFp)).toBe(true)
+    expect(hasLoopStateProgressed(base, lifeFp)).toBe(true)
+  })
 })
 
 describe('loopRunner integration with Devoted Druid combo', () => {
@@ -196,6 +250,7 @@ describe('loopRunner integration with Devoted Druid combo', () => {
     ]
 
     let phaseStep = 0
+    let greenMana = 0
     vi.spyOn(cmds, 'sendPlayerUUID').mockImplementation(async () => {
       setTimeout(() => {
         if (phaseStep === 0) {
@@ -215,13 +270,14 @@ describe('loopRunner integration with Devoted Druid combo', () => {
           })
         } else if (phaseStep === 1) {
           phaseStep = 2
+          greenMana++
           handleMessage({
             type: 'event',
             method: 'GAME_SELECT',
             objectId: GAME_ID,
             messageId: ++msgSeq,
             data: {
-              gameView: druidGame({ mePriority: true, stackCount: 0, playable: [DRUID_ID] }),
+              gameView: druidGame({ mePriority: true, stackCount: 0, playable: [DRUID_ID], greenMana }),
               options: {},
             },
           })
@@ -233,7 +289,7 @@ describe('loopRunner integration with Devoted Druid combo', () => {
             objectId: GAME_ID,
             messageId: ++msgSeq,
             data: {
-              gameView: druidGame({ mePriority: true, stackCount: 1, playable: [] }),
+              gameView: druidGame({ mePriority: true, stackCount: 1, playable: [], greenMana }),
               options: {},
             },
           })
@@ -251,7 +307,7 @@ describe('loopRunner integration with Devoted Druid combo', () => {
           objectId: GAME_ID,
           messageId: ++msgSeq,
           data: {
-            gameView: druidGame({ mePriority: true, stackCount: 0, playable: [DRUID_ID] }),
+            gameView: druidGame({ mePriority: true, stackCount: 0, playable: [DRUID_ID], greenMana }),
             options: {},
           },
         })
@@ -306,7 +362,7 @@ describe('loopRunner integration with Devoted Druid combo', () => {
             method: 'GAME_UPDATE',
             objectId: GAME_ID,
             messageId: ++msgSeq,
-            data: { gameView: druidGame({ mePriority: false, oppPriority: true, stackCount: 1 }) },
+            data: { gameView: druidGame({ mePriority: false, oppPriority: true, stackCount: 1, greenMana: sends }) },
           })
         } else {
           handleMessage({
@@ -315,7 +371,7 @@ describe('loopRunner integration with Devoted Druid combo', () => {
             objectId: GAME_ID,
             messageId: ++msgSeq,
             data: {
-              gameView: druidGame({ mePriority: true, stackCount: 0, playable: [DRUID_ID] }),
+              gameView: druidGame({ mePriority: true, stackCount: 0, playable: [DRUID_ID], greenMana: sends }),
               options: {},
             },
           })
@@ -379,5 +435,84 @@ describe('loopRunner integration with Devoted Druid combo', () => {
     cancelActionLoop()
     expect(getState().actionLoop.status).toBe('cancelled')
     expect(getState().actionLoop.awaitingServer).toBe(false)
+  })
+
+  it('rejects non-loopable sequences and never auto-passes priority on halt', async () => {
+    setSetting('smartStops', true)
+    const uuidSpy = vi.spyOn(cmds, 'sendPlayerUUID').mockResolvedValue({ type: 'result', action: 'sendPlayerUUID', ok: true })
+    const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockResolvedValue({ type: 'result', action: 'sendPlayerBoolean', ok: true })
+
+    startActionLoop([{ kind: 'pass', requiresStack: false, label: 'Pass' }], 50)
+    await flushTimers(3)
+
+    expect(getState().actionLoop.status).toBe('stopped')
+    expect(getState().actionLoop.stopReason).toBe('non_loopable')
+    expect(uuidSpy).not.toHaveBeenCalled()
+    expect(passSpy).not.toHaveBeenCalled()
+
+    // Receiving a fresh priority window after halt must not auto-pass while stop notice is active.
+    const nextPriority = druidGame({ mePriority: true, playable: [DRUID_ID] })
+    setState({ game: nextPriority, priorityRequest: nextPriority })
+    maybeAutoPass(nextPriority)
+    expect(passSpy).not.toHaveBeenCalled()
+  })
+
+  it('stops immediately with no_progress when an iteration makes no observable state change and does not auto-pass', async () => {
+    setSetting('smartStops', true)
+    let cycle = 1
+    const uuidSpy = vi.spyOn(cmds, 'sendPlayerUUID').mockImplementation(async () => {
+      setTimeout(() => {
+        handleMessage({
+          type: 'event',
+          method: 'GAME_SELECT',
+          objectId: GAME_ID,
+          messageId: ++msgSeq,
+          data: {
+            // Even when gameCycle bumps, mana/counters/life/zones/tapped state are identical -> stalled loop.
+            gameView: druidGame({ mePriority: true, stackCount: 0, playable: [DRUID_ID], greenMana: 0, gameCycle: ++cycle }),
+            options: {},
+          },
+        })
+      }, 0)
+      return { type: 'result', action: 'sendPlayerUUID', ok: true }
+    })
+    const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockResolvedValue({ type: 'result', action: 'sendPlayerBoolean', ok: true })
+
+    startActionLoop([{ kind: 'uuid', uuid: DRUID_ID, label: 'Devoted Druid' }], 100)
+    await flushTimers(6)
+
+    const after = getState().actionLoop
+    expect(after.status).toBe('stopped')
+    expect(after.stopReason).toBe('no_progress')
+    expect(after.completedIterations).toBe(0)
+    expect(uuidSpy).toHaveBeenCalledTimes(1)
+
+    maybeAutoPass(getState().game!)
+    expect(passSpy).not.toHaveBeenCalled()
+  })
+
+  it('stops on rejected server action and never auto-passes priority', async () => {
+    setSetting('smartStops', true)
+    vi.spyOn(cmds, 'sendPlayerUUID').mockResolvedValue({
+      type: 'result',
+      action: 'sendPlayerUUID',
+      ok: false,
+      error: 'Illegal activation',
+    })
+    const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockResolvedValue({ type: 'result', action: 'sendPlayerBoolean', ok: true })
+
+    startActionLoop([{ kind: 'uuid', uuid: DRUID_ID, label: 'Devoted Druid' }], 10)
+    await flushTimers(4)
+
+    const after = getState().actionLoop
+    expect(after.status).toBe('stopped')
+    expect(after.stopReason).toBe('error')
+    expect(after.stopDetail).toBe('Illegal activation')
+    expect(after.completedIterations).toBe(0)
+
+    const liveGame = getState().game!
+    setState({ priorityRequest: liveGame })
+    maybeAutoPass(liveGame)
+    expect(passSpy).not.toHaveBeenCalled()
   })
 })

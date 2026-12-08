@@ -172,4 +172,44 @@ describe('LoopHelper & PhaseBar toggle', () => {
     expect(notice.getAttribute('data-stop-reason')).toBe('opponent_priority')
     expect(notice.textContent).toContain('Bob')
   })
+
+  it('disables starting pass-only non-loopable sequences and shows no_progress stop reason', () => {
+    const passOnly = { kind: 'pass' as const, requiresStack: false, label: 'Pass' }
+    recordLoopAction(passOnly)
+
+    const { getByTestId } = render(
+      <>
+        <PhaseBar step="PRECOMBAT_MAIN" showLoopToggle />
+        <LoopHelper />
+      </>,
+    )
+
+    fireEvent.click(getByTestId('loop-helper-toggle'))
+    fireEvent.click(getByTestId('loop-record-toggle'))
+    act(() => {
+      recordLoopAction(passOnly)
+    })
+    fireEvent.click(getByTestId('loop-record-toggle'))
+
+    expect((getByTestId('loop-start-btn') as HTMLButtonElement).disabled).toBe(true)
+    expect(getByTestId('loop-invalid-hint').textContent).toContain('non-pass')
+
+    act(() => {
+      const prev = getState().actionLoop
+      setState({
+        actionLoop: {
+          ...prev,
+          status: 'stopped',
+          stopReason: 'no_progress',
+          completedIterations: 1,
+          targetIterations: 50,
+          panelOpen: false,
+        },
+      })
+    })
+
+    const stalledNotice = getByTestId('loop-stop-notice')
+    expect(stalledNotice.getAttribute('data-stop-reason')).toBe('no_progress')
+    expect(stalledNotice.textContent).toContain('no game state progress')
+  })
 })

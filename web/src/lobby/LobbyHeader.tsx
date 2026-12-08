@@ -13,6 +13,7 @@ import Icon from '../ui/Icon'
 import { useTranslation, plural } from '../i18n'
 import type { LobbyTab } from './lobbyUtils'
 import WhatsNewButton from '../system/WhatsNew'
+import VersionBadge from '../system/VersionBadge'
 
 interface Props {
   conn: ConnectionInfo | null
@@ -32,12 +33,14 @@ interface Props {
   onOpenWiki: () => void
   hasNews: boolean
   onNewsSeen: () => void
+  showVersionBadge?: boolean
 }
 
 export default function LobbyHeader({
   conn, myUser, onlineCount, confirmDisconnect, onConfirmDisconnect,
   onOpenSettings, onOpenReport, onOpenProfile, activeTab, onTabChange,
   tableCount, activeTableCount = 0, onGoToActiveTable, onOpenAbout, onOpenWiki, hasNews, onNewsSeen,
+  showVersionBadge = false,
 }: Props) {
   const { t, lang } = useTranslation()
   const navRef = useRef<HTMLElement>(null)
@@ -69,7 +72,10 @@ export default function LobbyHeader({
       <div className="lobby-brand-col">
         <img src="/favicon.svg" alt="CommanderLab" className="lobby-brand-logo" />
         <div className="lobby-brand-titles">
-          <h1 className="lobby-main-heading">CommanderLab</h1>
+          <div className="lobby-brand-heading-row">
+            <h1 className="lobby-main-heading">CommanderLab</h1>
+            {showVersionBadge && <VersionBadge className="lobby-version-badge" />}
+          </div>
           <span className="conn-info">
             <span className="conn-status-dot" />
             <span className="conn-info-text">

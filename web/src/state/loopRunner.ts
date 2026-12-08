@@ -5,11 +5,15 @@ import { isRollbackVoteBlocking } from './rollbackVote'
 import {
   clampLoopIterations,
   evaluateLoopSafety,
+  hasLoopStateProgressed,
   INITIAL_ACTION_LOOP_STATE,
+  loopStateFingerprint,
   MAX_LOOP_HISTORY,
   MAX_RECORDED_LOOP_STEPS,
+  validateLoopSequence,
   type ActionLoopState,
   type ActionLoopStopReason,
+  type LoopSafetyContext,
   type LoopStep,
 } from '../game/actionLoop'
 
@@ -45,6 +49,19 @@ function patchActionLoop(partial: Partial<ActionLoopState>): void {
   setState({ actionLoop: { ...prev, ...partial } })
 }
 
+function buildSafetyContext(s = getState()): LoopSafetyContext {
+  return {
+    gameId: s.gameId,
+    game: s.game,
+    feedback: s.feedback,
+    playableIds: s.playableIds,
+    userRequest: s.userRequest,
+    rollbackVoteBlocking: isRollbackVoteBlocking(s.rollbackVote),
+    gameEnd: s.gameEnd,
+    waitingFor: s.waitingFor,
+  }
+}
+
 function stopActionLoop(reason: ActionLoopStopReason, detail: string | null = null): void {
   runToken++
   clearScheduledTick()
@@ -54,6 +71,7 @@ function stopActionLoop(reason: ActionLoopStopReason, detail: string | null = nu
     stopReason: reason === 'cancelled' ? null : reason,
     stopDetail: reason === 'cancelled' ? null : detail,
     awaitingServer: false,
+    iterationBaseline: null,
   })
 }
 
@@ -71,23 +89,23 @@ async function dispatchNextLoopStep(token: number): Promise<void> {
   const loop = s.actionLoop
   if (loop.status !== 'running' || loop.awaitingServer) return
 
+  if (loop.stepIndex === 0 && loop.iterationBaseline !== null) {
+    if (!hasLoopStateProgressed(loop.iterationBaseline, loopStateFingerprint(s.game))) {
+      patchActionLoop({ completedIterations: Math.max(0, loop.completedIterations - 1) })
+      stopActionLoop('no_progress', null)
+      return
+    }
+    patchActionLoop({ iterationBaseline: null })
+  }
+
   if (loop.completedIterations >= loop.targetIterations) {
     runToken++
     clearScheduledTick()
-    patchActionLoop({ status: 'completed', awaitingServer: false, stopReason: null, stopDetail: null })
+    patchActionLoop({ status: 'completed', awaitingServer: false, stopReason: null, stopDetail: null, iterationBaseline: null })
     return
   }
 
-  const safety = evaluateLoopSafety(loop, {
-    gameId: s.gameId,
-    game: s.game,
-    feedback: s.feedback,
-    playableIds: s.playableIds,
-    userRequest: s.userRequest,
-    rollbackVoteBlocking: isRollbackVoteBlocking(s.rollbackVote),
-    gameEnd: s.gameEnd,
-    waitingFor: s.waitingFor,
-  })
+  const safety = evaluateLoopSafety(loop, buildSafetyContext(s))
 
   if (safety.kind === 'wait') return
   if (safety.kind === 'stop') {
@@ -101,11 +119,13 @@ async function dispatchNextLoopStep(token: number): Promise<void> {
   const finishedIter = nextIdx >= loop.runSteps.length
   const nextCompleted = finishedIter ? prevCompleted + 1 : prevCompleted
   const wrappedIdx = finishedIter ? 0 : nextIdx
+  const baseline = loop.stepIndex === 0 ? loopStateFingerprint(s.game) : loop.iterationBaseline
 
   patchActionLoop({
     awaitingServer: true,
     stepIndex: wrappedIdx,
     completedIterations: nextCompleted,
+    iterationBaseline: baseline,
   })
 
   const { action } = safety
@@ -179,8 +199,10 @@ export function setRecordedLoopSteps(steps: LoopStep[]): void {
   patchActionLoop({
     recordedSteps: steps.slice(0, MAX_RECORDED_LOOP_STEPS),
     recording: false,
+    status: 'idle',
     stopReason: null,
     stopDetail: null,
+    iterationBaseline: null,
   })
 }
 
@@ -221,18 +243,39 @@ export function recordLoopAction(step: LoopStep): void {
 export function startActionLoop(steps: readonly LoopStep[], iterations: number): void {
   const s = getState()
   const me = s.game?.players?.find((p) => p.controlled)
-  if (!s.gameId || !s.game || !me || s.gameEnd != null || steps.length === 0) return
+  if (!s.gameId || !s.game || !me) return
 
   runToken++
   const token = runToken
   clearScheduledTick()
+
+  const clamped = clampLoopIterations(iterations)
+  const validation = validateLoopSequence(steps, buildSafetyContext(s))
+  if (!validation.ok) {
+    patchActionLoop({
+      recording: false,
+      status: 'stopped',
+      runSteps: [...steps],
+      targetIterations: clamped,
+      completedIterations: 0,
+      stepIndex: 0,
+      startTurn: s.game.turn,
+      startStep: s.game.step ?? null,
+      stopReason: validation.reason,
+      stopDetail: validation.detail,
+      awaitingServer: false,
+      iterationBaseline: null,
+      panelOpen: false,
+    })
+    return
+  }
 
   patchActionLoop({
     recording: false,
     recordedSteps: [...steps],
     status: 'running',
     runSteps: [...steps],
-    targetIterations: clampLoopIterations(iterations),
+    targetIterations: clamped,
     completedIterations: 0,
     stepIndex: 0,
     startTurn: s.game.turn,
@@ -240,6 +283,7 @@ export function startActionLoop(steps: readonly LoopStep[], iterations: number):
     stopReason: null,
     stopDetail: null,
     awaitingServer: false,
+    iterationBaseline: null,
     panelOpen: false,
   })
 
@@ -297,40 +341,25 @@ export function onLoopServerEvent(
 
   if (loop.completedIterations >= loop.targetIterations) {
     if (method === 'GAME_SELECT') {
-      const safety = evaluateLoopSafety(
-        { ...loop, stepIndex: 0 },
-        {
-          gameId: s.gameId,
-          game: s.game,
-          feedback: s.feedback,
-          playableIds: s.playableIds,
-          userRequest: s.userRequest,
-          rollbackVoteBlocking: isRollbackVoteBlocking(s.rollbackVote),
-          gameEnd: s.gameEnd,
-          waitingFor: s.waitingFor,
-        },
-      )
+      const ctx = buildSafetyContext(s)
+      const safety = evaluateLoopSafety({ ...loop, stepIndex: 0 }, ctx)
       if (safety.kind === 'stop' && (safety.reason === 'opponent_priority' || safety.reason === 'prompt' || safety.reason === 'game_over')) {
         stopActionLoop(safety.reason, safety.detail)
         return
       }
+      if (loop.stepIndex === 0 && loop.iterationBaseline !== null && !hasLoopStateProgressed(loop.iterationBaseline, loopStateFingerprint(s.game))) {
+        patchActionLoop({ completedIterations: Math.max(0, loop.completedIterations - 1) })
+        stopActionLoop('no_progress', null)
+        return
+      }
       runToken++
       clearScheduledTick()
-      patchActionLoop({ status: 'completed', awaitingServer: false, stopReason: null, stopDetail: null })
+      patchActionLoop({ status: 'completed', awaitingServer: false, stopReason: null, stopDetail: null, iterationBaseline: null })
       return
     }
   }
 
-  const safety = evaluateLoopSafety(loop, {
-    gameId: s.gameId,
-    game: s.game,
-    feedback: s.feedback,
-    playableIds: s.playableIds,
-    userRequest: s.userRequest,
-    rollbackVoteBlocking: isRollbackVoteBlocking(s.rollbackVote),
-    gameEnd: s.gameEnd,
-    waitingFor: s.waitingFor,
-  })
+  const safety = evaluateLoopSafety(loop, buildSafetyContext(s))
 
   if (safety.kind === 'stop') {
     stopActionLoop(safety.reason, safety.detail)
@@ -339,8 +368,17 @@ export function onLoopServerEvent(
 
   const promptOpened = s.feedback != null || (method != null && PROMPT_EVENT_METHODS.has(method))
   if (method === 'GAME_SELECT' || promptOpened) {
-    if (loop.awaitingServer) {
-      patchActionLoop({ awaitingServer: false })
+    let nextBaseline = loop.iterationBaseline
+    if (method === 'GAME_SELECT' && loop.stepIndex === 0 && loop.iterationBaseline !== null) {
+      if (!hasLoopStateProgressed(loop.iterationBaseline, loopStateFingerprint(s.game))) {
+        patchActionLoop({ completedIterations: Math.max(0, loop.completedIterations - 1) })
+        stopActionLoop('no_progress', null)
+        return
+      }
+      nextBaseline = null
+    }
+    if (loop.awaitingServer || nextBaseline !== loop.iterationBaseline) {
+      patchActionLoop({ awaitingServer: false, iterationBaseline: nextBaseline })
     }
     if (safety.kind === 'dispatch') {
       scheduleLoopTick(runToken)

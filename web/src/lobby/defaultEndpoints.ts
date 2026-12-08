@@ -10,6 +10,7 @@ export interface DesktopInjectedConfig {
   proxyUrl?: string
   serverHost?: string
   serverPort?: number
+  desktopVersion?: string
 }
 
 declare global {

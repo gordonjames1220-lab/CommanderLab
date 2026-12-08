@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DESKTOP_TAILSCALE_HOST, resolveDefaultEndpoints } from './defaultEndpoints'
+import { APP_VERSION, resolveDisplayVersion } from '../system/version'
 
 const REPO_ROOT = join(__dirname, '..', '..', '..')
 const TAURI_DIR = join(REPO_ROOT, 'launcher', 'src-tauri')
@@ -102,5 +103,15 @@ describe('launcher CommanderLab Tauri bundle metadata', () => {
     for (const relIcon of conf.bundle.icon) {
       expect(existsSync(join(TAURI_DIR, relIcon)), relIcon).toBe(true)
     }
+  })
+
+  it('resolves badge display version from injected desktop runtime, query param, or web APP_VERSION fallback', () => {
+    expect(resolveDisplayVersion()).toEqual({ version: APP_VERSION, isDesktop: false })
+
+    window.history.replaceState({}, '', '/?desktopVersion=0.5.0')
+    expect(resolveDisplayVersion()).toEqual({ version: '0.5.0', isDesktop: true })
+
+    window.__COMMANDERLAB_DESKTOP__ = { desktopVersion: '0.5.0' }
+    expect(resolveDisplayVersion()).toEqual({ version: '0.5.0', isDesktop: true })
   })
 })

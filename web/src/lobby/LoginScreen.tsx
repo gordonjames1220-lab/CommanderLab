@@ -22,6 +22,7 @@ import type { ProfileLeaderboardEntry } from '../net/commands'
 import type { ConnectionInfo } from '../state/persistence'
 import ManaPips from './ManaPips'
 import { usePointerVars } from './usePointerVars'
+import VersionBadge from '../system/VersionBadge'
 import './LoginScreen.css'
 
 const MOTES = [
@@ -244,6 +245,7 @@ export default function LoginScreen() {
         </div>
       </div>
       <div className="login-top-bar">
+        <VersionBadge className="login-version-badge" />
         <LanguageSelector showCardLangToggle={true} />
         <IconButton label={t('lobby', 'public_open_link')} icon="trophy" size="lg"
           className="login-settings-btn"

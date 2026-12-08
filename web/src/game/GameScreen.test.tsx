@@ -450,5 +450,6 @@ describe('GameScreen', () => {
     const bobBarAfter = container.querySelector('.player-info-bar[data-player-id="p2"]')!
     expect(bobBarAfter.getAttribute('data-life')).toBe('37')
     expect(bobBarAfter.querySelector('.life-value')?.textContent).toBe('37')
+    expect(container.querySelector('[data-testid="version-badge"]')).toBeNull()
   })
 })

@@ -164,6 +164,7 @@ export default function LobbyScreen() {
         onOpenWiki={() => setShowWiki(true)}
         hasNews={unseenNews}
         onNewsSeen={refreshNews}
+        showVersionBadge={activeTab === 'tables' && !deckBuilderId}
       />
 
       <ErrorBanner
