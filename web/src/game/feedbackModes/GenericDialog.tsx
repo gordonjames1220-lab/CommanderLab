@@ -7,8 +7,9 @@ import FormattedText from '../FormattedText'
 import DialogShell from '../../ui/DialogShell'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation, dynamicT } from '../../i18n'
-import { setSetting, useStore } from '../../state/store'
+import { markLocalPriorityAction, recordLoopAction, setSetting, useStore } from '../../state/store'
 import { getState } from '../../state/state'
+import { LOOPABLE_OPTION_METHODS, buildOptionLoopStep, describeLoopCardName } from '../actionLoop'
 import { addAutoAnswer } from '../autoAnswers'
 import { addChoiceMemory } from '../choiceMemory'
 import { isPlainBooleanAsk } from '../handPick'
@@ -110,8 +111,19 @@ export default function GenericDialog({ form }: { form: UseFeedbackForm }) {
     [prompt],
   )
   const playClaimedCard = (id: string) => {
-    if (!prompt) return
-    void send(() => cmds.sendPlayerUUID(id, prompt.gameId), t('errors', 'send_failed'))
+    const current = prompt
+    if (!current) return
+    void send(async () => {
+      const result = await cmds.sendPlayerUUID(id, current.gameId)
+      if (result.ok) {
+        const latest = getState()
+        if (latest.game?.players?.find((p) => p.controlled)?.hasPriority) {
+          markLocalPriorityAction(true)
+        }
+        recordLoopAction({ kind: 'uuid', uuid: id, label: describeLoopCardName(latest.game, id) })
+      }
+      return result
+    }, t('errors', 'send_failed'))
   }
   const targetClaimedCard = (id: string) => {
     const option = prompt?.options.find((opt) => opt.id === id)
@@ -186,11 +198,20 @@ export default function GenericDialog({ form }: { form: UseFeedbackForm }) {
     }
   }
   const sendChoice = (value: string) => {
-    if (rememberAnswer && prompt.choiceSpecial) {
+    const current = prompt
+    if (!current) return
+    if (rememberAnswer && current.choiceSpecial) {
       const rules = getState().settings.choiceMemory ?? []
-      setSetting('choiceMemory', addChoiceMemory(rules, prompt.message, value))
+      setSetting('choiceMemory', addChoiceMemory(rules, current.message, value))
     }
-    void send(() => cmds.sendPlayerString(value, prompt.gameId), t('errors', 'send_failed_choice'))
+    void send(async () => {
+      const result = await cmds.sendPlayerString(value, current.gameId)
+      if (result.ok && LOOPABLE_OPTION_METHODS.has(current.method)) {
+        const matched = current.options.find((o) => o.value === value || o.id === value)
+        recordLoopAction(buildOptionLoopStep(current, [matched ?? { id: value, label: value, value }]))
+      }
+      return result
+    }, t('errors', 'send_failed_choice'))
   }
   const typedValue = prompt.options.length === 0
     ? textValue.trim() || null

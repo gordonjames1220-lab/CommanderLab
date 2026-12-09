@@ -5,6 +5,7 @@ import { isRollbackVoteBlocking } from './rollbackVote'
 import {
   clampLoopIterations,
   evaluateLoopSafety,
+  findOpponentPriorityName,
   hasLoopStateProgressed,
   INITIAL_ACTION_LOOP_STATE,
   loopStateFingerprint,
@@ -16,6 +17,7 @@ import {
   type LoopSafetyContext,
   type LoopStep,
 } from '../game/actionLoop'
+import type { FeedbackOption, FeedbackPrompt } from '../game/feedback'
 
 let runToken = 0
 let loopTimer: ReturnType<typeof setTimeout> | null = null
@@ -87,6 +89,16 @@ function scheduleLoopTick(token: number): void {
   }, 0)
 }
 
+async function dispatchOptionValue(
+  option: FeedbackOption,
+  mode: FeedbackPrompt['mode'],
+  gameId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (mode === 'boolean') return cmds.sendPlayerBoolean(option.value === 'true', gameId)
+  if (mode === 'string') return cmds.sendPlayerString(option.value, gameId)
+  return cmds.sendPlayerUUID(option.value || option.id, gameId)
+}
+
 async function dispatchNextLoopStep(token: number): Promise<void> {
   if (token !== runToken) return
   const s = getState()
@@ -134,20 +146,26 @@ async function dispatchNextLoopStep(token: number): Promise<void> {
 
   const { action } = safety
   const answeredFeedback = s.feedback
-  let result: { ok: boolean; error?: string }
+  let result: { ok: boolean; error?: string } = { ok: true }
   try {
     if (action.kind === 'uuid') {
       result = await cmds.sendPlayerUUID(action.uuid, gameId)
-    } else if (action.kind === 'pass') {
+    } else if (action.kind === 'pass' || action.kind === 'finish_prompt') {
       result = await cmds.sendPlayerBoolean(false, gameId)
     } else if (action.kind === 'target') {
-      result = await cmds.sendPlayerUUID(action.option.value || action.option.id, gameId)
-    } else if (action.mode === 'boolean') {
-      result = await cmds.sendPlayerBoolean(action.option.value === 'true', gameId)
-    } else if (action.mode === 'string') {
-      result = await cmds.sendPlayerString(action.option.value, gameId)
+      const targets = action.options?.length ? action.options : [action.option]
+      for (const opt of targets) {
+        if (token !== runToken || getState().actionLoop.status !== 'running') return
+        result = await cmds.sendPlayerUUID(opt.value || opt.id, gameId)
+        if (!result.ok) break
+      }
     } else {
-      result = await cmds.sendPlayerUUID(action.option.id, gameId)
+      const opts = action.options?.length ? action.options : [action.option]
+      for (const opt of opts) {
+        if (token !== runToken || getState().actionLoop.status !== 'running') return
+        result = await dispatchOptionValue(opt, action.mode, gameId)
+        if (!result.ok) break
+      }
     }
   } catch (err) {
     if (token !== runToken) return
@@ -166,7 +184,11 @@ async function dispatchNextLoopStep(token: number): Promise<void> {
     return
   }
 
-  if ((action.kind === 'option' || action.kind === 'target') && answeredFeedback && getState().feedback === answeredFeedback) {
+  if (
+    (action.kind === 'option' || action.kind === 'target' || action.kind === 'finish_prompt') &&
+    answeredFeedback &&
+    getState().feedback === answeredFeedback
+  ) {
     clearFeedback()
   }
 }
@@ -348,13 +370,21 @@ export function onLoopServerEvent(
   if (loop.status !== 'running') return
 
   if (loop.completedIterations >= loop.targetIterations) {
+    const ctx = buildSafetyContext(s)
+    if (ctx.gameEnd != null) {
+      stopActionLoop('game_over')
+      return
+    }
+    const opp = findOpponentPriorityName(ctx.game, ctx.waitingFor)
+    if (opp) {
+      stopActionLoop('opponent_priority', opp)
+      return
+    }
+    if (ctx.rollbackVoteBlocking || ctx.userRequest != null || ctx.feedback != null) {
+      stopActionLoop('prompt', ctx.feedback?.message || ctx.feedback?.title || ctx.userRequest?.title || null)
+      return
+    }
     if (method === 'GAME_SELECT') {
-      const ctx = buildSafetyContext(s)
-      const safety = evaluateLoopSafety({ ...loop, stepIndex: 0 }, ctx)
-      if (safety.kind === 'stop' && (safety.reason === 'opponent_priority' || safety.reason === 'prompt' || safety.reason === 'game_over')) {
-        stopActionLoop(safety.reason, safety.detail)
-        return
-      }
       if (loop.stepIndex === 0 && loop.iterationBaseline !== null && !hasLoopStateProgressed(loop.iterationBaseline, loopStateFingerprint(s.game))) {
         patchActionLoop({ completedIterations: Math.max(0, loop.completedIterations - 1) })
         stopActionLoop('no_progress', null)

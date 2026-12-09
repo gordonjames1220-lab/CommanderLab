@@ -3,7 +3,13 @@ import * as cmds from '../net/commands'
 import { clearFeedback, markLocalPriorityAction, recordDungeonRoom, recordLoopAction, setStoreError, useStore } from '../state/store'
 import { getState } from '../state/state'
 import type { FeedbackOption, FeedbackPrompt } from './feedback'
-import { LOOPABLE_OPTION_METHODS, LOOPABLE_TARGET_METHODS, describeLoopTargetName, loopPromptSignature } from './actionLoop'
+import {
+  LOOPABLE_OPTION_METHODS,
+  LOOPABLE_TARGET_METHODS,
+  buildFinishPromptLoopStep,
+  buildOptionLoopStep,
+  buildTargetLoopStep,
+} from './actionLoop'
 import { ventureChoiceFromPrompt } from './dungeons'
 import { useTranslation, t as tStatic } from '../i18n'
 import { perfMark } from '../system/perfProbe'
@@ -121,7 +127,15 @@ export function useFeedbackForm(): UseFeedbackForm {
   }
 
   const finishOptionalTarget = () => {
-    void send(() => cmds.sendPlayerBoolean(false, prompt!.gameId), t('errors', 'send_failed'))
+    const current = prompt
+    if (!current) return
+    void send(async () => {
+      const result = await cmds.sendPlayerBoolean(false, current.gameId)
+      if (result.ok && !current.cancelable && LOOPABLE_TARGET_METHODS.has(current.method)) {
+        recordLoopAction(buildFinishPromptLoopStep(current, t('game', 'targeting_finish')))
+      }
+      return result
+    }, t('errors', 'send_failed'))
   }
 
   const selectOption = (option: FeedbackOption) => {
@@ -145,26 +159,11 @@ export function useFeedbackForm(): UseFeedbackForm {
           const me = latest.game?.players?.find((p) => p.controlled)?.name ?? ''
           recordDungeonRoom(current.gameId, me, venture.dungeon, venture.room)
         }
-        if (LOOPABLE_TARGET_METHODS.has(current.method) && current.max <= 1) {
+        if (LOOPABLE_TARGET_METHODS.has(current.method)) {
           const targetId = option.value || option.id
-          const targetName = describeLoopTargetName(latest.game, current, targetId)
-          recordLoopAction({
-            kind: 'target',
-            method: current.method,
-            targetId,
-            targetLabel: targetName,
-            promptKey: loopPromptSignature(current),
-            label: targetName,
-          })
+          recordLoopAction(buildTargetLoopStep(latest.game, current, [targetId]))
         } else if (LOOPABLE_OPTION_METHODS.has(current.method)) {
-          recordLoopAction({
-            kind: 'option',
-            method: current.method,
-            optionId: option.id,
-            optionLabel: option.label,
-            promptKey: loopPromptSignature(current),
-            label: option.label,
-          })
+          recordLoopAction(buildOptionLoopStep(current, [option]))
         }
       }
       return result
@@ -174,11 +173,27 @@ export function useFeedbackForm(): UseFeedbackForm {
   const confirmSelected = () => {
     if (!prompt || selected.length === 0) return
     const current = prompt
+    const picked = [...selected]
     void send(async () => {
       let result: { ok: boolean; error?: string } = { ok: true }
-      for (const value of selected) {
+      for (const value of picked) {
         result = await sendValue(current, value)
         if (!result.ok) break
+      }
+      if (result.ok) {
+        const latest = getState()
+        if (latest.game?.players?.find((p) => p.controlled)?.hasPriority) {
+          markLocalPriorityAction(true)
+        }
+        if (LOOPABLE_TARGET_METHODS.has(current.method)) {
+          recordLoopAction(buildTargetLoopStep(latest.game, current, picked))
+        } else if (LOOPABLE_OPTION_METHODS.has(current.method)) {
+          const pickedOpts = picked.map((val) => {
+            const found = current.options.find((o) => o.value === val || o.id === val)
+            return found ?? { id: val, label: val, value: val }
+          })
+          recordLoopAction(buildOptionLoopStep(current, pickedOpts))
+        }
       }
       return result
     }, t('errors', 'send_failed'))

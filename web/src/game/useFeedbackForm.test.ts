@@ -99,4 +99,62 @@ describe('useFeedbackForm', () => {
     toggleLoopRecording()
     resetActionLoop()
   })
+
+  it('records multi-target selections via confirmSelected, sequential max>1 useTargetPick, and optional finish', async () => {
+    resetActionLoop()
+    toggleLoopRecording()
+
+    const multiTargetPrompt = {
+      method: 'GAME_TARGET',
+      gameId: 'g1',
+      title: 'Choose targets',
+      message: 'Choose two target creatures',
+      mode: 'uuid',
+      options: [
+        { id: 'c1', label: 'Bear', value: 'c1' },
+        { id: 'c2', label: 'Elf', value: 'c2' },
+      ],
+      min: 2,
+      max: 2,
+    } as FeedbackPrompt
+    setState({ feedback: multiTargetPrompt })
+
+    // Multi-select confirm
+    const formHook = renderHook(() => useFeedbackForm())
+    act(() => {
+      formHook.result.current.selectOption(multiTargetPrompt.options[0])
+      formHook.result.current.selectOption(multiTargetPrompt.options[1])
+    })
+    await act(async () => {
+      formHook.result.current.confirmSelected()
+    })
+
+    // Sequential board target pick (max > 1) + finish optional target
+    const seqPrompt = {
+      ...multiTargetPrompt,
+      message: 'Up to two target creatures',
+      min: 0,
+      max: 2,
+      required: false,
+      cancelable: false,
+    } as FeedbackPrompt
+    setState({ feedback: seqPrompt })
+    const pickHook = renderHook(() => useTargetPick('g1', vi.fn()))
+    await act(async () => {
+      await pickHook.result.current('c1')
+    })
+
+    setState({ feedback: seqPrompt })
+    const finishHook = renderHook(() => useFeedbackForm())
+    act(() => finishHook.result.current.finishOptionalTarget())
+    await act(async () => resolveSend?.({ ok: true }))
+
+    const steps = getState().actionLoop.recordedSteps
+    expect(steps.some((s) => s.kind === 'target' && s.targetIds?.join(',') === 'c1,c2')).toBe(true)
+    expect(steps.some((s) => s.kind === 'target' && s.targetId === 'c1' && !s.targetIds)).toBe(true)
+    expect(steps.some((s) => s.kind === 'finish_prompt' && s.method === 'GAME_TARGET')).toBe(true)
+
+    toggleLoopRecording()
+    resetActionLoop()
+  })
 })

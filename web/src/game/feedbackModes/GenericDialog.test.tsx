@@ -5,6 +5,7 @@ import type { UseFeedbackForm } from '../useFeedbackForm'
 import type { FeedbackOption, FeedbackPrompt } from '../feedback/types'
 import * as cmds from '../../net/commands'
 import { setLanguage } from '../../i18n'
+import { getState, resetActionLoop, toggleLoopRecording } from '../../state/store'
 
 vi.mock('../../net/commands', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../net/commands')>()),
@@ -438,5 +439,44 @@ describe('GenericDialog combat declaration direction', () => {
     }
     const { container } = render(<GenericDialog form={stubForm(combatPrompt)} />)
     expect(container.querySelector('#feedback-title')?.textContent).toBe('Declare Attackers')
+  })
+
+  it('records string choice selections (GAME_CHOOSE_CHOICE / GAME_CHOOSE_COLOR) when loop recording is active', async () => {
+    resetActionLoop()
+    toggleLoopRecording()
+
+    const choicePrompt: FeedbackPrompt = {
+      method: 'GAME_CHOOSE_CHOICE',
+      gameId: 'g1',
+      title: 'Choose option',
+      message: 'Choose a color',
+      mode: 'string',
+      options: [
+        { id: '0', label: 'White', value: 'White' },
+        { id: '1', label: 'Green', value: 'Green' },
+      ],
+      min: 1,
+      max: 1,
+      required: true,
+    }
+    const { container } = render(
+      <GenericDialog
+        form={{
+          ...stubForm(choicePrompt),
+          filteredStringOptions: choicePrompt.options,
+          send: async (action) => {
+            await action()
+          },
+        }}
+      />,
+    )
+    const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>('.feedback-choice-card'))
+    fireEvent.click(buttons[1])
+    await vi.waitFor(() => {
+      expect(getState().actionLoop.recordedSteps.some((s) => s.kind === 'option' && s.optionValue === 'Green')).toBe(true)
+    })
+
+    toggleLoopRecording()
+    resetActionLoop()
   })
 })

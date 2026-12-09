@@ -753,5 +753,236 @@ describe('loopRunner integration with Devoted Druid combo', () => {
     await flushTimers(50)
     expect(getState().actionLoop.status).toBe('stopped')
     expect(getState().actionLoop.stopReason).toBe('unavailable')
+
+    // Verify no auto-pass runs on stopped/completed states even with smartStops & passUntilAffected
+    const noAutoPassSpy = vi.spyOn(cmds, 'sendPlayerBoolean')
+    noAutoPassSpy.mockClear()
+    setSetting('smartStops', true)
+    setState({ passUntilAffected: true, priorityRequest: getState().game })
+    maybeAutoPass(getState().game!)
+    expect(noAutoPassSpy).not.toHaveBeenCalled()
+  })
+
+  it('replays multi-target selections and reordered string choices across cycles, cancelling or stopping on completion/prompts without auto-passing priority', async () => {
+    const ACT_ID = 'perm-source-1'
+    const T1_ID = 'perm-target-1'
+    const T2_ID = 'perm-target-2'
+    const ME_ID = 'me-1'
+    const OPP_ID = 'opp-1'
+    const G_MULTI = 'game-multi-choice'
+    let msgId = 500
+    let counters = 0
+    let stage: 'idle' | 'choice' | 'multi_target' | 'stack' = 'idle'
+
+    const multiGame = (mePriority: boolean, stackCount: number, hasT2 = true) =>
+      makeGameView({
+        myPlayerId: ME_ID,
+        turn: 5,
+        phase: 'PRECOMBAT_MAIN',
+        step: 'PRECOMBAT_MAIN',
+        activePlayerId: ME_ID,
+        activePlayerName: 'Alice',
+        priorityPlayerName: 'Alice',
+        canPlayObjects: stackCount === 0
+          ? { objects: { [ACT_ID]: { other: [{ id: 'ab-1', value: 'Activate' }] } } }
+          : undefined,
+        stack: stackCount > 0 ? { s1: makeCard({ id: 's1', name: 'Ability', isAbility: true }) } : {},
+        players: [
+          makePlayer({
+            playerId: ME_ID,
+            name: 'Alice',
+            life: 40,
+            controlled: true,
+            isActive: true,
+            hasPriority: mePriority,
+            battlefield: {
+              [ACT_ID]: makePermanent({
+                id: ACT_ID,
+                controllerId: ME_ID,
+                name: 'Archon Combo Engine',
+                counters: [{ name: '+1/+1', count: counters }],
+              }),
+              [T1_ID]: makePermanent({ id: T1_ID, controllerId: ME_ID, name: 'Target One' }),
+              ...(hasT2 ? { [T2_ID]: makePermanent({ id: T2_ID, controllerId: ME_ID, name: 'Target Two' }) } : null),
+            },
+          }),
+          makePlayer({ playerId: OPP_ID, name: 'Bob', life: 40, controlled: false, hasPriority: false }),
+        ],
+      })
+
+    const sentTargets: string[] = []
+    const sentChoices: string[] = []
+    let dropTargetAt = 999
+    let iterationsSeen = 0
+    let stallAtPromptAfterFinal = false
+
+    const uuidSpy = vi.spyOn(cmds, 'sendPlayerUUID').mockImplementation(async (id) => {
+      if (id === ACT_ID && stage === 'idle') {
+        stage = 'choice'
+        const shuffledChoices = iterationsSeen % 2 === 0 ? ['White', 'Green'] : ['Green', 'White']
+        setTimeout(() => {
+          handleMessage({
+            type: 'event',
+            method: 'GAME_CHOOSE_CHOICE',
+            objectId: G_MULTI,
+            messageId: ++msgId,
+            data: {
+              gameId: G_MULTI,
+              choice: { message: 'Choose a color', choices: shuffledChoices },
+            },
+          })
+        }, 0)
+      } else if (stage === 'multi_target') {
+        sentTargets.push(id ?? '')
+        if (sentTargets.length % 2 === 0) {
+          stage = 'stack'
+          setTimeout(() => {
+            handleMessage({
+              type: 'event',
+              method: 'GAME_SELECT',
+              objectId: G_MULTI,
+              messageId: ++msgId,
+              data: { gameView: multiGame(true, 1, iterationsSeen + 1 < dropTargetAt), options: {} },
+            })
+          }, 0)
+        }
+      }
+      return { type: 'result', action: 'sendPlayerUUID', ok: true }
+    })
+
+    vi.spyOn(cmds, 'sendPlayerString').mockImplementation(async (val) => {
+      sentChoices.push(val ?? '')
+      if (stage === 'choice') {
+        stage = 'multi_target'
+        const hasT2 = iterationsSeen + 1 < dropTargetAt
+        const targets = hasT2 ? [T1_ID, T2_ID] : [T1_ID]
+        setTimeout(() => {
+          handleMessage({
+            type: 'event',
+            method: 'GAME_TARGET',
+            objectId: G_MULTI,
+            messageId: ++msgId,
+            data: {
+              gameId: G_MULTI,
+              message: 'Choose two target creatures',
+              min: 2,
+              max: 2,
+              targets,
+              options: { possibleTargets: targets },
+            },
+          })
+        }, 0)
+      }
+      return { type: 'result', action: 'sendPlayerString', ok: true }
+    })
+
+    const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockImplementation(async () => {
+      if (stage === 'stack') {
+        counters++
+        iterationsSeen++
+        stage = 'idle'
+        setTimeout(() => {
+          if (stallAtPromptAfterFinal && iterationsSeen === 2) {
+            handleMessage({
+              type: 'event',
+              method: 'GAME_ASK',
+              objectId: G_MULTI,
+              messageId: ++msgId,
+              data: { gameId: G_MULTI, question: 'Pay {1}?', message: 'Pay {1}?' },
+            })
+          } else {
+            handleMessage({
+              type: 'event',
+              method: 'GAME_SELECT',
+              objectId: G_MULTI,
+              messageId: ++msgId,
+              data: { gameView: multiGame(true, 0, iterationsSeen + 1 <= dropTargetAt), options: {} },
+            })
+          }
+        }, 0)
+      }
+      return { type: 'result', action: 'sendPlayerBoolean', ok: true }
+    })
+
+    const init = multiGame(true, 0)
+    setState({ phase: 'game', gameId: G_MULTI, game: init, playableIds: [ACT_ID], feedback: null, userRequest: null, gameEnd: null })
+
+    const steps: LoopStep[] = [
+      { kind: 'uuid', uuid: ACT_ID, label: 'Archon Combo Engine' },
+      {
+        kind: 'option',
+        method: 'GAME_CHOOSE_CHOICE',
+        optionId: '1',
+        optionValue: 'Green',
+        optionLabel: 'Green',
+        promptKey: 'choose a color',
+        label: 'Green',
+      },
+      {
+        kind: 'target',
+        method: 'GAME_TARGET',
+        targetId: T1_ID,
+        targetIds: [T1_ID, T2_ID],
+        targetLabel: 'Target One, Target Two',
+        promptKey: 'choose two target creatures',
+        label: 'Target One, Target Two',
+      },
+      { kind: 'pass', requiresStack: true, label: 'Pass' },
+    ]
+
+    // 1. Runs 3 iterations reusing shuffled string choice + both multi-targets -> completes cleanly & never auto-passes
+    startActionLoop(steps, 3)
+    await flushTimers(50)
+    expect(getState().actionLoop).toMatchObject({ status: 'completed', completedIterations: 3, stopReason: null })
+    expect(sentChoices).toEqual(['Green', 'Green', 'Green'])
+    expect(sentTargets).toEqual([T1_ID, T2_ID, T1_ID, T2_ID, T1_ID, T2_ID])
+
+    passSpy.mockClear()
+    setSetting('smartStops', true)
+    setState({ priorityRequest: getState().game })
+    maybeAutoPass(getState().game!)
+    expect(passSpy).not.toHaveBeenCalled()
+
+    // 2. If second target becomes illegal mid-loop -> stops cleanly with 'unavailable' and zero auto-pass
+    sentChoices.length = 0
+    sentTargets.length = 0
+    iterationsSeen = 0
+    dropTargetAt = 2
+    stage = 'idle'
+    setState({ game: multiGame(true, 0), playableIds: [ACT_ID], feedback: null })
+    startActionLoop(steps, 5)
+    await flushTimers(40)
+    expect(getState().actionLoop).toMatchObject({ status: 'stopped', stopReason: 'unavailable' })
+    passSpy.mockClear()
+    maybeAutoPass(getState().game!)
+    expect(passSpy).not.toHaveBeenCalled()
+
+    // 3. Player cancels active loop -> status 'cancelled' and no auto-pass
+    dropTargetAt = 999
+    iterationsSeen = 0
+    stage = 'idle'
+    uuidSpy.mockClear()
+    passSpy.mockClear()
+    setState({ game: multiGame(true, 0), playableIds: [ACT_ID], feedback: null })
+    startActionLoop(steps, 10)
+    cancelActionLoop()
+    await flushTimers(10)
+    expect(getState().actionLoop.status).toBe('cancelled')
+    expect(uuidSpy).not.toHaveBeenCalled()
+    maybeAutoPass(getState().game!)
+    expect(passSpy).not.toHaveBeenCalled()
+
+    // 4. Unexpected prompt arriving at target iteration count stops with 'prompt' instead of 'completed'
+    stallAtPromptAfterFinal = true
+    iterationsSeen = 0
+    stage = 'idle'
+    setState({ game: multiGame(true, 0), playableIds: [ACT_ID], feedback: null })
+    startActionLoop(steps, 2)
+    await flushTimers(40)
+    expect(getState().actionLoop).toMatchObject({ status: 'stopped', stopReason: 'prompt' })
+    expect(getState().feedback?.method).toBe('GAME_ASK')
+    passSpy.mockClear()
+    maybeAutoPass(getState().game!)
+    expect(passSpy).not.toHaveBeenCalled()
   })
 })
