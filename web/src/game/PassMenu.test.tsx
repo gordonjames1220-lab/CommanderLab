@@ -126,4 +126,20 @@ describe('PassMenu', () => {
     expect(getState().handPopupOpen).toBe(true)
     expect(onCloseMenu).toHaveBeenCalledTimes(1)
   })
+
+  it('renders Pass until affected (F8), dispatches PASS_UNTIL_AFFECTED, and allows cancel when active', () => {
+    setLanguage('en')
+    const onSkip = vi.fn()
+    setState({ passUntilAffected: true })
+    const { getByTestId } = render(<PassMenu game={gameWith()} onSkip={onSkip} />)
+    const affectedItem = getByTestId('skip-affected')
+    expect(affectedItem.textContent).toContain('Pass until affected')
+    expect(affectedItem.classList.contains('ui-menu-item--selected')).toBe(true)
+    fireEvent.click(affectedItem)
+    expect(onSkip).toHaveBeenCalledWith('PASS_UNTIL_AFFECTED')
+
+    const cancel = getByTestId('skip-cancel')
+    fireEvent.click(cancel)
+    expect(onSkip).toHaveBeenCalledWith(CANCEL_SKIP_ACTION)
+  })
 })

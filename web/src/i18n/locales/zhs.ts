@@ -1657,6 +1657,8 @@ export const zhs: TranslationSchema = {
     skip_my_turn: '我的回合',
     skip_stack: '堆叠结算后',
     skip_before_mine: '我的回合前',
+    skip_affected: '自动跳过直至受影响',
+    skip_affected_hint: '自动跳过对手回合的空优先权，直到出现咒语/异能、进攻/阻挡、选择提示、你的回合或已设定停顿点。',
     skip_cancel: '取消跳过',
     skip_active_to: '正在跳过至{dest}',
     switch_hand: '切换手牌',

@@ -30,7 +30,9 @@ import {
   resolveActiveSkipOnUpdate,
   samePhaseStops,
 } from '../../game/seatPhaseStops'
-import { activeSkipOf } from '../../game/skips'
+import { CANCEL_SKIP_ACTION, activeSkipOf } from '../../game/skips'
+import { combatAffectsLocalPlayer, hasNonManaStackItem } from '../../game/passUntilAffected'
+import { cancelPassUntilAffected } from '../actions'
 
 interface GameMeta {
   gameId: string
@@ -103,7 +105,7 @@ export function handleStartGame(data: unknown, s: Snapshot): void {
     setState({ log: getState().log.filter((e) => (e.channel ?? 'system') !== 'game') })
   }
   const switchingGame = (d?.gameId ?? null) !== s.gameId
-  setState({ phase: 'game', watchingTable: null, stagingTableId: null, stagingIsTournament: false, gameId: d?.gameId ?? null, gameChatId: null, gameEnd: null, sideboardScreen: null, pendingSideboardScreen: null, rollbackPendingFor: null, rollbackPendingAt: null, rollbackVote: null, elimination: null, ...(switchingGame ? { feedback: null, playableIds: [], playableWindow: null, combat: null, seatPhaseStops: {} } : null) })
+  setState({ phase: 'game', watchingTable: null, stagingTableId: null, stagingIsTournament: false, gameId: d?.gameId ?? null, gameChatId: null, gameEnd: null, sideboardScreen: null, pendingSideboardScreen: null, rollbackPendingFor: null, rollbackPendingAt: null, rollbackVote: null, elimination: null, ...(switchingGame ? { feedback: null, playableIds: [], playableWindow: null, combat: null, seatPhaseStops: {}, passUntilAffected: false, localPriorityHeldByAction: false } : null) })
   addLog('partida', `${tStatic('lobby','start_match_btn')}${d?.tableName ? ` (${d.tableName})` : ''}`)
   if (isNewGame) {
     pushServerPreferences()
@@ -149,6 +151,8 @@ export function handleGameUpdate(method: string, objectId: string | null, data: 
       patch.elimination = null
       patch.feedback = null
       patch.waitingFor = null
+      patch.passUntilAffected = false
+      patch.localPriorityHeldByAction = false
       const seatStops = initSeatPhaseStops(embeddedGame.players, fresh.settings.phaseStops)
       patch.seatPhaseStops = seatStops
       if (objectId && !fresh.gameChatId) {
@@ -187,20 +191,34 @@ export function handleGameUpdate(method: string, objectId: string | null, data: 
       }
       if (objectId && hasControlled) {
         const me = embeddedGame.players?.find((p) => p.controlled)
+        if (!me?.hasPriority && fresh.localPriorityHeldByAction) {
+          patch.localPriorityHeldByAction = false
+        }
         const activeSkip = activeSkipOf(me)
         if (activeSkip) {
-          const stepOrTurnChanged = !s.game
-            || s.game.step !== embeddedGame.step
-            || resolveActivePlayerId(s.game) !== resolveActivePlayerId(embeddedGame)
-          if (stepOrTurnChanged) {
-            const replacement = resolveActiveSkipOnUpdate(
-              embeddedGame,
-              nextSeatStops,
-              fresh.settings.phaseStops,
-              activeSkip.key,
-            )
-            if (replacement && replacement !== activeSkip.action) {
-              void Promise.resolve(cmds.sendPlayerAction(replacement, objectId)).catch(() => {})
+          const combatPreview = method === 'GAME_SELECT' ? combatFromSelect(data, embeddedGame) : null
+          const mustCancelForAffected = fresh.passUntilAffected && (
+            hasNonManaStackItem(embeddedGame)
+            || combatAffectsLocalPlayer(embeddedGame, combatPreview)
+            || me?.isActive === true
+            || (embeddedGame.activePlayerId != null && embeddedGame.activePlayerId === me?.playerId)
+          )
+          if (mustCancelForAffected) {
+            void Promise.resolve(cmds.sendPlayerAction(CANCEL_SKIP_ACTION, objectId)).catch(() => {})
+          } else {
+            const stepOrTurnChanged = !s.game
+              || s.game.step !== embeddedGame.step
+              || resolveActivePlayerId(s.game) !== resolveActivePlayerId(embeddedGame)
+            if (stepOrTurnChanged) {
+              const replacement = resolveActiveSkipOnUpdate(
+                embeddedGame,
+                nextSeatStops,
+                fresh.settings.phaseStops,
+                activeSkip.key,
+              )
+              if (replacement && replacement !== activeSkip.action) {
+                void Promise.resolve(cmds.sendPlayerAction(replacement, objectId)).catch(() => {})
+              }
             }
           }
         }
@@ -211,6 +229,10 @@ export function handleGameUpdate(method: string, objectId: string | null, data: 
       const selectFeedback = parseFeedback(method, objectId ?? s.gameId, data)
       if (selectFeedback) notifyFeedbackOpened(selectFeedback)
       patch.feedback = selectFeedback ?? null
+      const meSelect = embeddedGame.players?.find((p) => p.controlled)
+      if (selectFeedback && fresh.passUntilAffected && !meSelect?.hasPriority) {
+        cancelPassUntilAffected(objectId ?? fresh.gameId)
+      }
     } else if ((method === 'GAME_UPDATE' || method === 'GAME_UPDATE_AND_INFORM') && fresh.feedback?.method === 'GAME_PLAY_MANA') {
       if (Object.keys(embeddedGame.stack ?? {}).length > 0) {
         patch.feedback = null
@@ -339,7 +361,7 @@ export function handleGameOver(data: unknown, objectId: string | null): void {
   const won = (typeof d === 'object' && !!d?.winnerName && d.winnerName === me?.name) || false
   recordMatch(typeof d === 'object' ? d?.winnerName : undefined, objectId ?? gameIdOf(d))
   soundManager.play(won ? 'victory' : 'defeat', 'game')
-  setState({ feedback: null, playableIds: [], playableWindow: null, combat: null })
+  setState({ feedback: null, playableIds: [], playableWindow: null, combat: null, passUntilAffected: false, localPriorityHeldByAction: false })
   if (!me || !fresh.gameEnd) {
     const syntheticEnd: GameEndInfo = {
       gameInfo: msg,

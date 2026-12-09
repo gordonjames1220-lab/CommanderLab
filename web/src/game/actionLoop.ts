@@ -7,10 +7,29 @@ export const MAX_RECORDED_LOOP_STEPS = 16
 export const MAX_LOOP_ITERATIONS = 10_000_000
 export const LOOP_PRESET_COUNTS = [10, 50, 100, 500, 1000, 10000] as const
 
+export const LOOPABLE_TARGET_METHODS = new Set([
+  'GAME_TARGET',
+  'GAME_SELECT_CARDS',
+  'GAME_SELECT_TARGETS',
+  'GAME_CHOOSE_CARDS',
+  'GAME_SELECT_PLAYER',
+  'GAME_TARGET_PLAYER',
+])
+
+export const LOOPABLE_OPTION_METHODS = new Set([
+  'GAME_CHOOSE_ABILITY',
+  'GAME_CHOOSE_CHOICE',
+  'GAME_ASK',
+  'GAME_CHOOSE_MODE',
+  'GAME_CHOOSE_ONE',
+  'GAME_CHOOSE_PILE',
+])
+
 export type LoopStep =
   | { kind: 'uuid'; uuid: string; label: string }
   | { kind: 'pass'; requiresStack?: boolean; label: string }
-  | { kind: 'option'; method: string; optionId: string; optionLabel: string; label: string }
+  | { kind: 'option'; method: string; optionId: string; optionLabel: string; promptKey?: string; label: string }
+  | { kind: 'target'; method: string; targetId: string; targetLabel: string; promptKey?: string; label: string }
 
 export type ActionLoopStatus = 'idle' | 'running' | 'completed' | 'stopped' | 'cancelled'
 
@@ -76,8 +95,14 @@ export interface LoopSafetyContext {
   waitingFor: string | null
 }
 
+export type LoopDispatchAction =
+  | { kind: 'uuid'; uuid: string }
+  | { kind: 'pass' }
+  | { kind: 'option'; option: FeedbackOption; mode: FeedbackPrompt['mode'] }
+  | { kind: 'target'; option: FeedbackOption }
+
 export type LoopEvaluation =
-  | { kind: 'dispatch'; action: { kind: 'uuid'; uuid: string } | { kind: 'pass' } | { kind: 'option'; option: FeedbackOption; mode: FeedbackPrompt['mode'] } }
+  | { kind: 'dispatch'; action: LoopDispatchAction }
   | { kind: 'wait' }
   | { kind: 'stop'; reason: ActionLoopStopReason; detail: string | null }
 
@@ -90,6 +115,15 @@ export function normalizeLoopOptionLabel(label: string): string {
     .toLowerCase()
 }
 
+export function loopPromptSignature(
+  prompt: Pick<FeedbackPrompt, 'message' | 'title' | 'sourceName'> | null | undefined,
+): string {
+  if (!prompt) return ''
+  const msg = normalizeLoopOptionLabel(prompt.message || prompt.title || '')
+  const src = normalizeLoopOptionLabel(prompt.sourceName || '')
+  return src && msg ? `${src}|${msg}` : msg || src
+}
+
 export function stepSignature(step: LoopStep): string {
   switch (step.kind) {
     case 'uuid':
@@ -97,7 +131,9 @@ export function stepSignature(step: LoopStep): string {
     case 'pass':
       return 'p'
     case 'option':
-      return `o:${step.method}:${normalizeLoopOptionLabel(step.optionLabel)}`
+      return `o:${step.method}:${step.optionId}:${normalizeLoopOptionLabel(step.optionLabel)}:${step.promptKey ?? ''}`
+    case 'target':
+      return `t:${step.method}:${step.targetId}:${step.promptKey ?? ''}`
   }
 }
 
@@ -151,9 +187,62 @@ export function isValidLoopStep(step: LoopStep): boolean {
         step.method.trim().length > 0 &&
         (step.optionId.trim().length > 0 || normalizeLoopOptionLabel(step.optionLabel).length > 0)
       )
+    case 'target':
+      return (
+        typeof step.method === 'string' &&
+        step.method.trim().length > 0 &&
+        typeof step.targetId === 'string' &&
+        step.targetId.trim().length > 0
+      )
     case 'pass':
       return true
   }
+}
+
+type PromptStepMatch =
+  | { ok: true; action: LoopDispatchAction }
+  | { ok: false; reason: 'prompt' | 'unavailable'; detail: string | null }
+
+function isSameLoopPrompt(stepPromptKey: string | undefined, feedback: FeedbackPrompt): boolean {
+  if (!stepPromptKey) return true
+  const currentKey = loopPromptSignature(feedback)
+  if (!currentKey) return true
+  return currentKey === stepPromptKey
+}
+
+function matchLoopPromptStep(
+  step: LoopStep,
+  feedback: FeedbackPrompt,
+  game: GameView | null | undefined,
+): PromptStepMatch {
+  const unexpectedDetail = feedback.message || feedback.title || null
+  if (step.kind === 'target') {
+    if (!LOOPABLE_TARGET_METHODS.has(feedback.method) || feedback.method !== step.method || feedback.max > 1) {
+      return { ok: false, reason: 'prompt', detail: unexpectedDetail }
+    }
+    if (!isSameLoopPrompt(step.promptKey, feedback)) {
+      return { ok: false, reason: 'prompt', detail: unexpectedDetail }
+    }
+    const matched = findMatchingLoopTarget(feedback.options, step, game)
+    if (!matched) {
+      return { ok: false, reason: 'unavailable', detail: step.label }
+    }
+    return { ok: true, action: { kind: 'target', option: matched } }
+  }
+  if (step.kind === 'option') {
+    if (!LOOPABLE_OPTION_METHODS.has(feedback.method) || feedback.method !== step.method || feedback.max > 1) {
+      return { ok: false, reason: 'prompt', detail: unexpectedDetail }
+    }
+    if (!isSameLoopPrompt(step.promptKey, feedback)) {
+      return { ok: false, reason: 'prompt', detail: unexpectedDetail }
+    }
+    const matched = findMatchingLoopOption(feedback.options, step)
+    if (!matched) {
+      return { ok: false, reason: 'unavailable', detail: step.label }
+    }
+    return { ok: true, action: { kind: 'option', option: matched, mode: feedback.mode } }
+  }
+  return { ok: false, reason: 'prompt', detail: unexpectedDetail }
 }
 
 /**
@@ -196,21 +285,15 @@ export function validateLoopSequence(
 
     const first = steps[0]
     if (ctx.feedback != null) {
-      if (
-        first.kind === 'option' &&
-        ctx.feedback.method === first.method &&
-        ctx.feedback.method === 'GAME_CHOOSE_ABILITY' &&
-        findMatchingLoopOption(ctx.feedback.options, first)
-      ) {
-        return { ok: true }
-      }
-      return { ok: false, reason: 'prompt', detail: ctx.feedback.message || ctx.feedback.title || null }
+      const matched = matchLoopPromptStep(first, ctx.feedback, ctx.game)
+      if (matched.ok) return { ok: true }
+      return { ok: false, reason: matched.reason, detail: matched.detail }
     }
 
     if (!me.hasPriority) {
       return { ok: false, reason: 'unavailable', detail: first.label }
     }
-    if (first.kind === 'option') {
+    if (first.kind === 'option' || first.kind === 'target') {
       return { ok: false, reason: 'unavailable', detail: first.label }
     }
     if (first.kind === 'uuid' && ctx.playableIds && !ctx.playableIds.includes(first.uuid)) {
@@ -297,9 +380,23 @@ export function findMatchingLoopOption(
     if (byLabel) return byLabel
   }
   if (step.optionId) {
-    const byId = options.find((opt) => opt.id === step.optionId)
+    const byId = options.find((opt) => opt.id === step.optionId || opt.value === step.optionId)
     if (byId) return byId
   }
+  return null
+}
+
+export function findMatchingLoopTarget(
+  options: readonly FeedbackOption[],
+  step: Extract<LoopStep, { kind: 'target' }>,
+  game?: GameView | null,
+): FeedbackOption | null {
+  const targetPlayer = game?.players?.find((p) => p.playerId === step.targetId)
+  if (targetPlayer?.hasLeft) {
+    return null
+  }
+  const byId = options.find((opt) => opt.id === step.targetId || opt.value === step.targetId)
+  if (byId) return byId
   return null
 }
 
@@ -372,20 +469,18 @@ export function evaluateLoopSafety(loop: ActionLoopState, ctx: LoopSafetyContext
   }
 
   if (feedback != null) {
-    if (step.kind === 'option' && feedback.method === step.method && feedback.method === 'GAME_CHOOSE_ABILITY') {
-      const matched = findMatchingLoopOption(feedback.options, step)
-      if (matched) {
-        return { kind: 'dispatch', action: { kind: 'option', option: matched, mode: feedback.mode } }
-      }
+    const matched = matchLoopPromptStep(step, feedback, game)
+    if (matched.ok) {
+      return { kind: 'dispatch', action: matched.action }
     }
-    return { kind: 'stop', reason: 'prompt', detail: feedback.message || feedback.title || null }
+    return { kind: 'stop', reason: matched.reason, detail: matched.detail }
   }
 
   if (!me.hasPriority) {
     return { kind: 'wait' }
   }
 
-  if (step.kind === 'option') {
+  if (step.kind === 'option' || step.kind === 'target') {
     return { kind: 'stop', reason: 'unavailable', detail: step.label }
   }
 
@@ -400,6 +495,20 @@ export function evaluateLoopSafety(loop: ActionLoopState, ctx: LoopSafetyContext
     return { kind: 'stop', reason: 'unavailable', detail: step.label }
   }
   return { kind: 'dispatch', action: { kind: 'pass' } }
+}
+
+export function describeLoopTargetName(
+  game: GameView | null | undefined,
+  feedback: FeedbackPrompt | null | undefined,
+  targetId: string,
+): string {
+  const player = game?.players?.find((p) => p.playerId === targetId)
+  if (player?.name) return player.name
+  const cardName = describeLoopCardName(game, targetId)
+  if (cardName !== targetId) return cardName
+  const opt = feedback?.options?.find((o) => o.id === targetId || o.value === targetId)
+  if (opt?.label) return opt.label
+  return targetId
 }
 
 export function describeLoopCardName(game: GameView | null | undefined, id: string): string {

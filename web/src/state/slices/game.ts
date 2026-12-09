@@ -120,6 +120,8 @@ export interface GameSlice {
   elimination: EliminationState | null
   /** Arena-style 3-state ('off' | 'once' | 'locked') per-player phase stops. */
   seatPhaseStops: SeatPhaseStopsByPlayer
+  passUntilAffected: boolean
+  localPriorityHeldByAction: boolean
   actionLoop: ActionLoopState
 }
 
@@ -160,5 +162,7 @@ export const initialGame: GameSlice = {
   waitingFor: null,
   elimination: null,
   seatPhaseStops: {},
+  passUntilAffected: false,
+  localPriorityHeldByAction: false,
   actionLoop: INITIAL_ACTION_LOOP_STATE,
 }

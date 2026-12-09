@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act } from 'react'
+import { act, useState } from 'react'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import PhaseBar from './PhaseBar'
 import LoopHelper from './LoopHelper'
@@ -211,5 +211,45 @@ describe('LoopHelper & PhaseBar toggle', () => {
     const stalledNotice = getByTestId('loop-stop-notice')
     expect(stalledNotice.getAttribute('data-stop-reason')).toBe('no_progress')
     expect(stalledNotice.textContent).toContain('no game state progress')
+  })
+
+  it('collapses loop panel during recording and renders compact Stop Recording directly over the turn counter until stopped', () => {
+    function Harness() {
+      const [turnAnchor, setTurnAnchor] = useState<HTMLElement | null>(null)
+      return (
+        <>
+          <div className="game-state">
+            <span className="game-turn-slot" data-testid="game-turn-slot" ref={setTurnAnchor}>
+              <span className="game-turn">Turn 4</span>
+            </span>
+          </div>
+          <PhaseBar step="PRECOMBAT_MAIN" showLoopToggle />
+          <LoopHelper turnAnchor={turnAnchor} />
+        </>
+      )
+    }
+
+    const { getByTestId, queryByTestId } = render(<Harness />)
+    fireEvent.click(getByTestId('loop-helper-toggle'))
+    expect(getByTestId('loop-helper-panel')).not.toBeNull()
+
+    // Clicking Record closes/hides the modal away from the battlefield and places compact Stop Recording inside the turn slot
+    fireEvent.click(getByTestId('loop-record-toggle'))
+    expect(getState().actionLoop.recording).toBe(true)
+    expect(queryByTestId('loop-helper-panel')).toBeNull()
+    const turnSlot = getByTestId('game-turn-slot')
+    const stopBtn = getByTestId('loop-record-toggle')
+    expect(turnSlot.contains(stopBtn)).toBe(true)
+    expect(stopBtn.classList.contains('loop-recording-turn-chip')).toBe(true)
+
+    act(() => {
+      recordLoopAction({ kind: 'uuid', uuid: DRUID_ID, label: 'Devoted Druid' })
+    })
+
+    // Stopping recording closes the overlay chip over the turn counter and reopens the panel with recorded actions
+    fireEvent.click(stopBtn)
+    expect(getState().actionLoop.recording).toBe(false)
+    expect(getByTestId('loop-helper-panel')).not.toBeNull()
+    expect(getByTestId('loop-seq-steps').textContent).toContain('Devoted Druid')
   })
 })

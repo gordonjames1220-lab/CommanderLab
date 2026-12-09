@@ -3,10 +3,17 @@ import * as cmds from '../net/commands'
 import { menuKeyDown, useMenuFocus } from '../ui/anchoredPanel'
 import MenuItem from '../ui/MenuItem'
 import Checkbox from '../ui/Checkbox'
-import { useSettings, setSetting, toggleHandPopupOpen, useStore } from '../state/store'
+import { useSettings, setSetting, toggleHandPopupOpen, markLocalPriorityAction, useStore } from '../state/store'
 import type { GameView } from '../net/types'
 import { useTranslation } from '../i18n'
-import { CANCEL_SKIP_ACTION, CANCEL_SKIP_SHORTCUT, SKIPS, activeSkipOf } from './skips'
+import {
+  CANCEL_SKIP_ACTION,
+  CANCEL_SKIP_SHORTCUT,
+  PASS_UNTIL_AFFECTED_ACTION,
+  PASS_UNTIL_AFFECTED_SHORTCUT,
+  SKIPS,
+  activeSkipOf,
+} from './skips'
 import { describeSkipTarget } from './seatPhaseStops'
 import './PassMenu.css'
 
@@ -23,6 +30,7 @@ export default function PassMenu({ game, onSkip, onCloseMenu, focusFirst = false
   const gameId = useStore((s) => s.gameId)
   const seatPhaseStops = useStore((s) => s.seatPhaseStops)
   const handPopupOpen = useStore((s) => s.handPopupOpen)
+  const passUntilAffected = useStore((s) => s.passUntilAffected)
   const me = game?.players?.find((p) => p.controlled)
   const activeSkip = activeSkipOf(me)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -37,7 +45,7 @@ export default function PassMenu({ game, onSkip, onCloseMenu, focusFirst = false
           <MenuItem
             key={skip.key}
             role="menuitem"
-            selected={activeSkip?.key === skip.key}
+            selected={!passUntilAffected && activeSkip?.key === skip.key}
             className="pass-menu-item"
             data-testid={`skip-${skip.key}`}
             title={`${t('game', skip.labelKey)} (${info.tooltip})`}
@@ -58,7 +66,18 @@ export default function PassMenu({ game, onSkip, onCloseMenu, focusFirst = false
           </MenuItem>
         )
       })}
-      {activeSkip && (
+      <MenuItem
+        role="menuitem"
+        selected={passUntilAffected}
+        className="pass-menu-item"
+        data-testid="skip-affected"
+        title={t('game', 'skip_affected_hint')}
+        onClick={() => onSkip(PASS_UNTIL_AFFECTED_ACTION)}
+      >
+        <span className="pass-menu-item-label">{t('game', 'skip_affected')}</span>
+        <kbd className="pass-menu-key">{PASS_UNTIL_AFFECTED_SHORTCUT}</kbd>
+      </MenuItem>
+      {(activeSkip || passUntilAffected) && (
         <MenuItem
           role="menuitem"
           danger
@@ -80,6 +99,7 @@ export default function PassMenu({ game, onSkip, onCloseMenu, focusFirst = false
         checked={settings.holdPriority}
         onChange={(val) => {
           setSetting('holdPriority', val)
+          if (val && me?.hasPriority) markLocalPriorityAction(true)
           if (gameId) void cmds.sendPlayerAction(val ? 'HOLD_PRIORITY' : 'UNHOLD_PRIORITY', gameId)
         }}
         icon="zap"

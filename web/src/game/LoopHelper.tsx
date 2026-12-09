@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   cancelActionLoop,
   clearRecordedLoop,
@@ -55,7 +56,11 @@ function stopNoticeText(
   }
 }
 
-export default function LoopHelper() {
+export interface LoopHelperProps {
+  turnAnchor?: HTMLElement | null
+}
+
+export default function LoopHelper({ turnAnchor = null }: LoopHelperProps) {
   const { t } = useTranslation()
   const loop = useStore((s) => s.actionLoop)
   const game = useStore((s) => s.game)
@@ -80,8 +85,9 @@ export default function LoopHelper() {
 
   useEscape(() => {
     if (loop.status === 'running') cancelActionLoop()
+    else if (loop.recording) toggleLoopRecording()
     else setLoopPanelOpen(false)
-  }, loop.status === 'running' || loop.panelOpen)
+  }, loop.status === 'running' || loop.panelOpen || loop.recording)
 
   useEffect(() => {
     if (loop.targetIterations > 0 && loop.status === 'running') {
@@ -95,8 +101,24 @@ export default function LoopHelper() {
     return [2, 3, 4, 5].filter((n) => n <= len && loop.recentActions.slice(-n).some((s) => s.kind !== 'pass'))
   }, [loop.recentActions])
 
+  const recordingChip = loop.recording && loop.status !== 'running' ? (
+    <button
+      type="button"
+      className={`loop-record-btn is-recording loop-recording-turn-chip${turnAnchor ? '' : ' is-standalone'}`}
+      data-testid="loop-record-toggle"
+      aria-pressed={true}
+      title={t('game', 'loop_record_stop')}
+      onClick={() => toggleLoopRecording()}
+    >
+      <Icon name="square" size={11} />
+      <span>{t('game', 'loop_record_stop')}</span>
+    </button>
+  ) : null
+
   return (
     <>
+      {recordingChip && (turnAnchor ? createPortal(recordingChip, turnAnchor) : recordingChip)}
+
       {loop.status === 'running' && (
         <div className="loop-helper-banner is-running" data-testid="loop-running-banner" role="status">
           <Icon name="refresh" size={14} />
@@ -148,7 +170,7 @@ export default function LoopHelper() {
         </div>
       )}
 
-      {loop.panelOpen && loop.status !== 'running' && (
+      {loop.panelOpen && !loop.recording && loop.status !== 'running' && (
         <div className="loop-helper-panel chrome-surface" data-testid="loop-helper-panel" role="dialog" aria-label={t('game', 'loop_title')}>
           <div className="loop-panel-head">
             <span className="loop-panel-title">

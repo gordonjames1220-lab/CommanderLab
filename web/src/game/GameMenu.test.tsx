@@ -172,6 +172,29 @@ describe('GameMenu', () => {
     expect(onSkip).toHaveBeenCalledWith('PASS_PRIORITY_UNTIL_NEXT_TURN')
   })
 
+  it('renders Pass until affected inside Pod pass options submenu and marks F8 when active', () => {
+    setLanguage('en')
+    setState({
+      gameId: 'g-pod-affected',
+      passUntilAffected: true,
+      game: makeGameView({
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Alice', controlled: true }),
+          makePlayer({ playerId: 'p2', name: 'Bob' }),
+        ],
+      }),
+    })
+    const onSkip = vi.fn()
+    const { container } = render(<GameMenu onSkip={onSkip} />)
+    const menu = openMenu(container)!
+    expect(menu.querySelector('[data-testid="game-menu-active-skip-key"]')?.textContent).toBe('F8')
+    fireEvent.click(menu.querySelector('[data-testid="game-menu-skips-toggle"]')!)
+    const affectedItem = menu.querySelector('[data-testid="game-menu-skip-affected"]')!
+    expect(affectedItem.textContent).toContain('Pass until affected')
+    fireEvent.click(affectedItem)
+    expect(onSkip).toHaveBeenCalledWith('PASS_UNTIL_AFFECTED')
+  })
+
   it('exposes the floating hand popup option in the three-dot menu for controlled players', () => {
     setLanguage('en')
     setState({

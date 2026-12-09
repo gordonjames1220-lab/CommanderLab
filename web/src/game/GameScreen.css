@@ -12,6 +12,12 @@
   font-size: var(--fs-sm);
 }
 
+.game-turn-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
 .game-turn {
   color: var(--gold-500);
   white-space: nowrap;

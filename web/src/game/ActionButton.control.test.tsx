@@ -186,4 +186,18 @@ describe('ActionButton con prioridad controlada', () => {
     expect(podDockZ).toBeGreaterThan(landSpreadZ)
     expect(dividerStripZ).toBeGreaterThan(dockZ)
   })
+
+  it('shows Pass until affected sublabel when passUntilAffected is active', () => {
+    setState({ passUntilAffected: true })
+    const game = makeGameView({
+      players: [alice(true), sim(false)],
+      activePlayerId: 'p2',
+      step: 'PRECOMBAT_MAIN',
+    })
+    const { container } = render(
+      <ActionButton game={game} feedback={null} gameId="g-1" canPass onPass={vi.fn()} onSkip={vi.fn()} />,
+    )
+    expect(container.querySelector('.big-action-split.has-skip')).not.toBeNull()
+    expect(container.querySelector('.action-btn-sublabel')?.textContent).toContain('Pass until affected')
+  })
 })

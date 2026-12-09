@@ -14,7 +14,20 @@ import RewindBar from './RewindBar'
 import MobileSpectator from './MobileSpectator'
 import { useNarrowScreen } from './useNarrowScreen'
 import { useRewind, viewedSnapshot } from './rewind'
-import { getState, isRollbackVoteBlocking, maybeAutoPass, recordLoopAction, setHandPopupOpen, setStoreError, useGame, useSettings, useStore } from '../state/store'
+import {
+  activatePassUntilAffected,
+  cancelPassUntilAffected,
+  getState,
+  isRollbackVoteBlocking,
+  markLocalPriorityAction,
+  maybeAutoPass,
+  recordLoopAction,
+  setHandPopupOpen,
+  setStoreError,
+  useGame,
+  useSettings,
+  useStore,
+} from '../state/store'
 import { describeLoopCardName } from './actionLoop'
 import LoopHelper from './LoopHelper'
 import { resolveSkipForSeatStops } from './seatPhaseStops'
@@ -82,7 +95,14 @@ import { useTranslation } from '../i18n'
 import { soundManager } from '../audio/soundManager'
 import { isUnlimitedTime } from '../utils/timer'
 import { inverseZoom } from '../appearance/zoom'
-import { CANCEL_SKIP_ACTION, CANCEL_SKIP_SHORTCUT, activeSkipOf, skipForShortcut } from './skips'
+import {
+  CANCEL_SKIP_ACTION,
+  CANCEL_SKIP_SHORTCUT,
+  PASS_UNTIL_AFFECTED_ACTION,
+  activeSkipOf,
+  isPassUntilAffectedShortcut,
+  skipForShortcut,
+} from './skips'
 import { isControllingPriority } from '../state/control'
 import { perfMark } from '../system/perfProbe'
 import { useTargetPick } from './useTargetPick'
@@ -144,8 +164,12 @@ export default function GameScreen() {
   useGameTransitions(game, gameId)
   const displayGame = useDisplayedGame(game, gameId, rewindView != null)
   const feedback = useStore((s) => s.feedback)
+  const userRequest = useStore((s) => s.userRequest)
   const playableIds = useStore((s) => s.playableIds)
   const combat = useStore((s) => s.combat)
+  const passUntilAffected = useStore((s) => s.passUntilAffected)
+  const localPriorityHeldByAction = useStore((s) => s.localPriorityHeldByAction)
+  const actionLoopStatus = useStore((s) => s.actionLoop.status)
   const rollbackBlocking = useStore((s) => isRollbackVoteBlocking(s.rollbackVote))
   const gameRootRef = useRef<HTMLDivElement>(null)
   const gameBodyRef = useRef<HTMLDivElement>(null)
@@ -159,6 +183,7 @@ export default function GameScreen() {
   const [promptSlot, setPromptSlot] = useState<HTMLElement | null>(null)
   const [dividerSlot, setDividerSlot] = useState<HTMLElement | null>(null)
   const [handPromptSlot, setHandPromptSlot] = useState<HTMLElement | null>(null)
+  const [turnAnchor, setTurnAnchor] = useState<HTMLElement | null>(null)
   const [busy, setBusy] = useState(false)
   const displayStack = useDisplayedStack(game, gameId)
   const stackCount = Object.keys(displayStack).length
@@ -166,7 +191,17 @@ export default function GameScreen() {
 
   useEffect(() => {
     if (liveGame) maybeAutoPass(liveGame)
-  }, [liveGame])
+  }, [
+    liveGame,
+    gameId,
+    settings.smartStops,
+    passUntilAffected,
+    localPriorityHeldByAction,
+    feedback,
+    userRequest,
+    rollbackBlocking,
+    actionLoopStatus,
+  ])
 
   const gameOver = useStore((s) => s.gameEnd != null)
   const hasGame = !!game
@@ -231,7 +266,9 @@ export default function GameScreen() {
   const onPlayableClick = async (id: string, e?: React.MouseEvent) => {
     if (!gameId) return
     perfMark('click', feedback?.mode === 'mana' ? 'mana' : 'playable', undefined, { id })
-    if (e?.ctrlKey || e?.metaKey || e?.shiftKey) {
+    const holdingKey = Boolean(e?.ctrlKey || e?.metaKey || e?.shiftKey)
+    markLocalPriorityAction(true)
+    if (holdingKey) {
       await cmds.sendPlayerAction('HOLD_PRIORITY', gameId)
     }
     const label = describeLoopCardName(game, id)
@@ -239,6 +276,7 @@ export default function GameScreen() {
     if (result.ok) {
       recordLoopAction({ kind: 'uuid', uuid: id, label })
     } else {
+      if (!holdingKey) markLocalPriorityAction(false)
       setStoreError(result.error ?? t('errors', 'send_failed'))
     }
   }
@@ -248,6 +286,7 @@ export default function GameScreen() {
   const onCombatClick = async (id: string) => {
     if (!gameId) return
     perfMark('click', 'combat', undefined, { id })
+    markLocalPriorityAction(true)
     const result = await cmds.sendPlayerUUID(id, gameId)
     if (!result.ok) setStoreError(result.error ?? t('errors', 'send_failed_combat'))
   }
@@ -275,6 +314,7 @@ export default function GameScreen() {
     if (!gameId || busy) return
     perfMark('click', 'pass')
     setBusy(true)
+    markLocalPriorityAction(false)
     perfMark('ack', 'pass')
     try {
       const requiresStack = stackCount > 0
@@ -334,9 +374,32 @@ export default function GameScreen() {
   const sendSkip = useCallback(async (action: string) => {
     if (!gameId || busy) return
     const curState = getState()
-    const { actionToSend } = action === CANCEL_SKIP_ACTION
-      ? { actionToSend: action }
-      : resolveSkipForSeatStops(action, curState.game, curState.seatPhaseStops, curState.settings.phaseStops)
+    if (action === PASS_UNTIL_AFFECTED_ACTION) {
+      perfMark('click', 'skip', undefined, { action })
+      activatePassUntilAffected(gameId)
+      return
+    }
+    markLocalPriorityAction(false)
+    if (action === CANCEL_SKIP_ACTION) {
+      const hadAffected = curState.passUntilAffected
+      const meCancel = curState.game?.players?.find((p) => p.controlled)
+      const hadServerSkip = !!activeSkipOf(meCancel)
+      cancelPassUntilAffected(gameId)
+      if (!hadAffected && hadServerSkip) {
+        perfMark('click', 'skip', undefined, { action })
+        setBusy(true)
+        perfMark('ack', 'skip', undefined, { action })
+        try {
+          const result = await cmds.sendPlayerAction(CANCEL_SKIP_ACTION, gameId)
+          if (!result.ok) setStoreError(result.error ?? t('errors', 'send_failed'))
+        } finally {
+          setBusy(false)
+        }
+      }
+      return
+    }
+    if (curState.passUntilAffected) cancelPassUntilAffected(null)
+    const { actionToSend } = resolveSkipForSeatStops(action, curState.game, curState.seatPhaseStops, curState.settings.phaseStops)
     perfMark('click', 'skip', undefined, { action: actionToSend })
     setBusy(true)
     perfMark('ack', 'skip', undefined, { action: actionToSend })
@@ -358,13 +421,17 @@ export default function GameScreen() {
   useEffect(() => {
     const handleSkipKeys = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return
-      if (e.key !== CANCEL_SKIP_SHORTCUT && !skipForShortcut(e.key)) return
+      if (e.key !== CANCEL_SKIP_SHORTCUT && !isPassUntilAffectedShortcut(e.key) && !skipForShortcut(e.key)) return
       e.preventDefault()
       if (e.repeat) return
       // Sin diálogos modales abiertos (misma guarda que Space)
       if (feedback && feedback.mode !== 'combat') return
       if (rollbackBlocking) return
       if (gameRootRef.current?.dataset.rewind) return
+      if (isPassUntilAffectedShortcut(e.key)) {
+        void sendSkip(PASS_UNTIL_AFFECTED_ACTION)
+        return
+      }
       const skip = skipForShortcut(e.key)
       void sendSkip(skip ? skip.action : CANCEL_SKIP_ACTION)
     }
@@ -537,10 +604,16 @@ export default function GameScreen() {
         game && (
           <div className="game-state" data-testid="game-status">
             <span
-              className={`game-turn${turnGlow ? ' turn-glow' : ''}`}
-              onAnimationEnd={turnGlow ? clearTurnGlow : undefined}
+              className="game-turn-slot"
+              data-testid={!v2 ? 'game-turn-slot' : undefined}
+              ref={!v2 ? setTurnAnchor : undefined}
             >
-              {t('game', 'turn')} {game.turn}
+              <span
+                className={`game-turn${turnGlow ? ' turn-glow' : ''}`}
+                onAnimationEnd={turnGlow ? clearTurnGlow : undefined}
+              >
+                {t('game', 'turn')} {game.turn}
+              </span>
             </span>
             <PhaseName step={game.step ?? ''} />
             <PhaseBar
@@ -615,6 +688,7 @@ export default function GameScreen() {
       game={game}
       menu={<GameMenu />}
       center={stripCenter}
+      turnAnchorRef={v2 ? setTurnAnchor : undefined}
       toggles={
         <DrawerToggles
           active={activeSidePanelTab}
@@ -684,7 +758,7 @@ export default function GameScreen() {
               )}
               <LowLifeVignette game={displayGame} />
               {settings.turnRecap && <TurnRecapStrip />}
-              <LoopHelper />
+              <LoopHelper turnAnchor={turnAnchor} />
               <FeedbackOverlay />
               <ImpactOverlay />
               <CoinFlipOverlay />

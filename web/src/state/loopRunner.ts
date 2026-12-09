@@ -31,6 +31,10 @@ const PROMPT_EVENT_METHODS = new Set([
   'GAME_SELECT_CARDS',
   'GAME_SELECT_TARGETS',
   'GAME_CHOOSE_PILE',
+  'GAME_CHOOSE_MODE',
+  'GAME_CHOOSE_ONE',
+  'GAME_SELECT_PLAYER',
+  'GAME_TARGET_PLAYER',
   'GAME_CHOOSE_CARDS_ORDER',
   'GAME_PLAY_MANA',
   'GAME_PLAY_XMANA',
@@ -136,6 +140,10 @@ async function dispatchNextLoopStep(token: number): Promise<void> {
       result = await cmds.sendPlayerUUID(action.uuid, gameId)
     } else if (action.kind === 'pass') {
       result = await cmds.sendPlayerBoolean(false, gameId)
+    } else if (action.kind === 'target') {
+      result = await cmds.sendPlayerUUID(action.option.value || action.option.id, gameId)
+    } else if (action.mode === 'boolean') {
+      result = await cmds.sendPlayerBoolean(action.option.value === 'true', gameId)
     } else if (action.mode === 'string') {
       result = await cmds.sendPlayerString(action.option.value, gameId)
     } else {
@@ -158,7 +166,7 @@ async function dispatchNextLoopStep(token: number): Promise<void> {
     return
   }
 
-  if (action.kind === 'option' && answeredFeedback && getState().feedback === answeredFeedback) {
+  if ((action.kind === 'option' || action.kind === 'target') && answeredFeedback && getState().feedback === answeredFeedback) {
     clearFeedback()
   }
 }

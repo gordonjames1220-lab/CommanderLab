@@ -1657,6 +1657,8 @@ export const ja: TranslationSchema = {
     skip_my_turn: '自分のターン',
     skip_stack: 'スタック解決まで',
     skip_before_mine: '自分のターン直前まで',
+    skip_affected: '関連イベントまで自動パス',
+    skip_affected_hint: '呪文・能力・攻撃/ブロック・選択・自分のターンまたは停止設定まで対戦相手の優先権を自動パスします。',
     skip_cancel: 'スキップを取り消す',
     skip_active_to: '{dest}までスキップ中',
     switch_hand: '手札を切替',

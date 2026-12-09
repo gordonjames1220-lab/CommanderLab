@@ -16,6 +16,7 @@ import {
   type SeatStepKey,
 } from '../game/seatPhaseStops'
 import { CANCEL_SKIP_ACTION, activeSkipOf } from '../game/skips'
+import { passUntilAffectedStopReason } from '../game/passUntilAffected'
 import { manaPaymentActions } from '../game/manaPayment'
 import { serverAutoAnswerActions } from '../game/autoAnswers'
 import { gameplayPreset, PRESET_OWNED_KEYS, type GameplayPresetId } from '../settings/gameplayPresets'
@@ -443,6 +444,8 @@ export function returnToLobby() {
     gameEnd: null,
     turnRecap: null,
     enteredThisTurn: {},
+    passUntilAffected: false,
+    localPriorityHeldByAction: false,
     sideboardScreen: null,
     pendingSideboardScreen: null,
     elimination: null,
@@ -634,14 +637,48 @@ export function applyGameplayPreset(id: GameplayPresetId) {
 let lastSmartAnswer: GameView | null = null
 let lastCuedStop: GameView | null = null
 
+export function markLocalPriorityAction(active = true) {
+  if (getState().localPriorityHeldByAction === active) return
+  setState({ localPriorityHeldByAction: active })
+}
+
+export function cancelPassUntilAffected(gameId: string | null = getState().gameId) {
+  const s = getState()
+  if (!s.passUntilAffected) return
+  setState({ passUntilAffected: false })
+  if (!s.settings.smartStops && (s.game?.players ?? []).some((p) => p.controlled)) {
+    pushServerPreferences(s.settings, s.game, s.seatPhaseStops)
+  }
+  const me = s.game?.players?.find((p) => p.controlled)
+  if (gameId && activeSkipOf(me)) {
+    void Promise.resolve(cmds.sendPlayerAction(CANCEL_SKIP_ACTION, gameId)).catch(() => {})
+  }
+}
+
+export function activatePassUntilAffected(gameId: string) {
+  const s = getState()
+  setState({ passUntilAffected: true, localPriorityHeldByAction: false })
+  lastSmartAnswer = null
+  if ((s.game?.players ?? []).some((p) => p.controlled)) {
+    pushServerPreferences(s.settings, s.game, s.seatPhaseStops)
+  }
+  const me = s.game?.players?.find((p) => p.controlled)
+  if (activeSkipOf(me)) {
+    void Promise.resolve(cmds.sendPlayerAction(CANCEL_SKIP_ACTION, gameId)).catch(() => {})
+  }
+  const latest = getState().game
+  if (latest) maybeAutoPass(latest)
+}
+
 /**
  * Why this priority window is not passed for the player, or null when it is.
  * Every reason is a moment the player has to act in, which is what the
  * `on-stop` priority cue announces.
  */
 function priorityStopReason(s: AppState, game: GameView): PriorityStopReason | null {
-  if (s.feedback) return 'prompt'
+  if (s.feedback || s.userRequest) return 'prompt'
   if (isRollbackVoting(s.rollbackVote, s.gameId)) return 'rollback-vote'
+  if (s.localPriorityHeldByAction) return 'held-priority'
   if (isControllingPriority(game)) return 'controlled-priority'
   if (s.combat && s.combat.selectable.length > 0) return 'combat'
   if (decideStop(game, s.settings.phaseStops, s.seatPhaseStops).action === 'stop') return 'phase-stop'
@@ -650,7 +687,7 @@ function priorityStopReason(s: AppState, game: GameView): PriorityStopReason | n
 
 export function maybeAutoPass(game: GameView) {
   const s = getState()
-  if (!s.settings.smartStops || !s.gameId) return
+  if ((!s.settings.smartStops && !s.passUntilAffected) || !s.gameId) return
   if (s.actionLoop.status !== 'idle') return
   const me = game.players?.find((p) => p.controlled)
   if (!me?.hasPriority) return
@@ -658,6 +695,40 @@ export function maybeAutoPass(game: GameView) {
   // GAME_UPDATEs around it carry no decision to take.
   const request = s.priorityRequest
   if (!request || s.game !== request) return
+
+  if (s.passUntilAffected) {
+    const affectedStop = passUntilAffectedStopReason({
+      game,
+      feedback: s.feedback,
+      userRequest: s.userRequest,
+      combat: s.combat,
+      rollbackVoting: isRollbackVoting(s.rollbackVote, s.gameId),
+      seatPhaseStops: s.seatPhaseStops,
+      localPriorityHeldByAction: s.localPriorityHeldByAction,
+    })
+    if (affectedStop) {
+      if (affectedStop === 'held-priority') return
+      const cueReason: PriorityStopReason = isRollbackVoting(s.rollbackVote, s.gameId)
+        ? 'rollback-vote'
+        : affectedStop
+      if (request !== lastCuedStop) {
+        lastCuedStop = request
+        playPriorityStopCue(s.settings.prioritySound, true, cueReason)
+      }
+      setState({ passUntilAffected: false })
+      if (!s.settings.smartStops && (game.players ?? []).some((p) => p.controlled)) {
+        pushServerPreferences(s.settings, game, s.seatPhaseStops)
+      }
+      if (activeSkipOf(me)) {
+        void Promise.resolve(cmds.sendPlayerAction(CANCEL_SKIP_ACTION, s.gameId)).catch(() => {})
+      }
+      return
+    }
+    if (request === lastSmartAnswer) return
+    lastSmartAnswer = request
+    void cmds.sendPlayerBoolean(false, s.gameId)
+    return
+  }
 
   const stop = priorityStopReason(s, game)
   if (stop) {

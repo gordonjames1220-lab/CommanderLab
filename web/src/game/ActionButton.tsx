@@ -83,9 +83,11 @@ export default function ActionButton({
   const waitingFor = useStore((s) => s.waitingFor)
   const seatPhaseStops = useStore((s) => s.seatPhaseStops)
   const phaseStops = useStore((s) => s.settings.phaseStops)
+  const passUntilAffected = useStore((s) => s.passUntilAffected)
   const waiting = waitingState(game, feedback, waitingFor)
   const stackItems = Object.keys(game?.stack ?? {}).length
   const activeSkip = activeSkipOf(me)
+  const hasAnySkip = passUntilAffected || !!activeSkip
   const control = controlInfo(game)
   const passTarget = useMemo(
     () => describePassTarget(game, seatPhaseStops, phaseStops, activeSkip),
@@ -160,12 +162,14 @@ export default function ActionButton({
     modeIcon = 'hourglass'
   }
 
-  if (activeSkip && modeClass !== 'action-waiting') {
+  if (passUntilAffected && modeClass !== 'action-waiting') {
+    sublabel = t('game', 'skip_active_to', { dest: t('game', 'skip_affected') })
+  } else if (activeSkip && modeClass !== 'action-waiting') {
     sublabel = t('game', 'skip_active_to', { dest: t('game', activeSkip.labelKey) })
   }
 
   const isInteractive = canPass && !busy && modeClass !== 'action-waiting'
-  const showPassTarget = !busy && !waiting && modeClass !== 'action-waiting'
+  const showPassTarget = !busy && !waiting && !passUntilAffected && modeClass !== 'action-waiting'
     && (me?.hasPriority || control.priorityIsControlled || !!activeSkip)
     && !!passTarget.targetLabel
   const buttonTitle = waiting?.preGame
@@ -176,7 +180,7 @@ export default function ActionButton({
 
   return (
     <div className={`action-button-container${variant === 'dial' ? ' action-button-container--dial' : ''}`} ref={containerRef}>
-      <div className={`big-action-split ${activeSkip ? 'has-skip' : ''}`}>
+      <div className={`big-action-split ${hasAnySkip ? 'has-skip' : ''}`}>
         <button
           type="button"
           className={`big-action-btn ${modeClass} ${isInteractive ? 'interactive' : 'disabled'}`}

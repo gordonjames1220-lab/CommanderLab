@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import * as cmds from '../net/commands'
 import { useFeedbackForm } from './useFeedbackForm'
+import { useTargetPick } from './useTargetPick'
+import { resetActionLoop, toggleLoopRecording } from '../state/store'
 import { getState, setState } from '../state/state'
 import type { FeedbackPrompt } from './feedback'
 
@@ -63,5 +65,38 @@ describe('useFeedbackForm', () => {
     await act(async () => {})
     expect(cmds.sendPlayerUUID).not.toHaveBeenCalled()
     expect(getState().feedback).toBe(multi)
+  })
+
+  it('records GAME_TARGET and modal GAME_ASK selections into the active loop sequence', async () => {
+    resetActionLoop()
+    toggleLoopRecording()
+
+    const targetPrompt = {
+      method: 'GAME_TARGET',
+      gameId: 'g1',
+      title: 'Choose target',
+      message: 'Select damage target',
+      mode: 'uuid',
+      options: [{ id: 'opp-1', label: 'Bob', value: 'opp-1' }],
+      min: 1,
+      max: 1,
+    } as FeedbackPrompt
+    setState({ feedback: targetPrompt })
+    const pickHook = renderHook(() => useTargetPick('g1', vi.fn()))
+    await act(async () => {
+      await pickHook.result.current('opp-1')
+    })
+
+    const askPrompt = prompt('Put a +1/+1 counter?')
+    setState({ feedback: askPrompt })
+    const formHook = renderHook(() => useFeedbackForm())
+    act(() => formHook.result.current.selectOption(askPrompt.options[0]))
+    await act(async () => resolveSend?.({ ok: true }))
+
+    const steps = getState().actionLoop.recordedSteps
+    expect(steps.some((s) => s.kind === 'target' && s.targetId === 'opp-1')).toBe(true)
+    expect(steps.some((s) => s.kind === 'option' && s.method === 'GAME_ASK' && s.optionId === 'no')).toBe(true)
+    toggleLoopRecording()
+    resetActionLoop()
   })
 })

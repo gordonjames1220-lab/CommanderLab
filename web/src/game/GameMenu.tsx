@@ -12,6 +12,7 @@ import {
   useSettings,
   setSetting,
   toggleHandPopupOpen,
+  markLocalPriorityAction,
   useStore,
 } from '../state/store'
 import { useFullscreen } from '../utils/fullscreen'
@@ -24,7 +25,14 @@ import type { ManaPaymentAction } from '../net/commands'
 import type { ManaPaymentStored } from '../state/persistence'
 import { clearAutoAnswers, removeAutoAnswer } from './autoAnswers'
 import { clearChoiceMemory, removeChoiceMemory } from './choiceMemory'
-import { CANCEL_SKIP_ACTION, CANCEL_SKIP_SHORTCUT, SKIPS, activeSkipOf } from './skips'
+import {
+  CANCEL_SKIP_ACTION,
+  CANCEL_SKIP_SHORTCUT,
+  PASS_UNTIL_AFFECTED_ACTION,
+  PASS_UNTIL_AFFECTED_SHORTCUT,
+  SKIPS,
+  activeSkipOf,
+} from './skips'
 import { describeSkipTarget } from './seatPhaseStops'
 import type { DrawerTab } from './GameDrawer'
 import SettingsModal from '../settings/SettingsModal'
@@ -54,6 +62,7 @@ export default function GameMenu({ onSkip, podDrawers = null }: GameMenuProps = 
   const gameId = useStore((s) => s.gameId)
   const handPopupOpen = useStore((s) => s.handPopupOpen)
   const seatPhaseStops = useStore((s) => s.seatPhaseStops)
+  const passUntilAffected = useStore((s) => s.passUntilAffected)
   const settings = useSettings()
   const [open, setOpen] = useState(false)
   const [skipsOpen, setSkipsOpen] = useState(false)
@@ -66,6 +75,7 @@ export default function GameMenu({ onSkip, podDrawers = null }: GameMenuProps = 
   const me = game?.players?.find((p) => p.controlled)
   const alone = everyoneElseLeft(game?.players)
   const activeSkip = activeSkipOf(me)
+  const activeSkipShortcut = passUntilAffected ? PASS_UNTIL_AFFECTED_SHORTCUT : activeSkip?.shortcut
 
   const toggleManaPayment = (key: keyof ManaPaymentStored) => {
     const next = { ...settings.manaPayment, [key]: !settings.manaPayment[key] }
@@ -210,9 +220,9 @@ export default function GameMenu({ onSkip, podDrawers = null }: GameMenuProps = 
                 >
                   <Icon name="play" size={13} />
                   <span className="game-menu-item-fill">{t('game', 'pass_options')}</span>
-                  {activeSkip && (
+                  {activeSkipShortcut && (
                     <kbd className="game-menu-key" data-testid="game-menu-active-skip-key">
-                      {activeSkip.shortcut}
+                      {activeSkipShortcut}
                     </kbd>
                   )}
                   <span aria-hidden="true">{skipsOpen ? '▾' : '▸'}</span>
@@ -224,7 +234,7 @@ export default function GameMenu({ onSkip, podDrawers = null }: GameMenuProps = 
                       return (
                         <MenuItem
                           key={skip.key}
-                          selected={activeSkip?.key === skip.key}
+                          selected={!passUntilAffected && activeSkip?.key === skip.key}
                           data-testid={`game-menu-skip-${skip.key}`}
                           title={`${t('game', skip.labelKey)} (${info.tooltip})`}
                           onClick={() => {
@@ -245,7 +255,19 @@ export default function GameMenu({ onSkip, podDrawers = null }: GameMenuProps = 
                         </MenuItem>
                       )
                     })}
-                    {activeSkip && (
+                    <MenuItem
+                      selected={passUntilAffected}
+                      data-testid="game-menu-skip-affected"
+                      title={t('game', 'skip_affected_hint')}
+                      onClick={() => {
+                        onSkip(PASS_UNTIL_AFFECTED_ACTION)
+                        close()
+                      }}
+                    >
+                      <span className="game-menu-item-fill">{t('game', 'skip_affected')}</span>
+                      <kbd className="game-menu-key">{PASS_UNTIL_AFFECTED_SHORTCUT}</kbd>
+                    </MenuItem>
+                    {(activeSkip || passUntilAffected) && (
                       <MenuItem
                         danger
                         data-testid="game-menu-skip-cancel"
@@ -266,6 +288,7 @@ export default function GameMenu({ onSkip, podDrawers = null }: GameMenuProps = 
                       checked={settings.holdPriority}
                       onChange={(val) => {
                         setSetting('holdPriority', val)
+                        if (val && me?.hasPriority) markLocalPriorityAction(true)
                         if (gameId) void sendPlayerAction(val ? 'HOLD_PRIORITY' : 'UNHOLD_PRIORITY', gameId)
                       }}
                       label={t('game', 'hold_priority')}

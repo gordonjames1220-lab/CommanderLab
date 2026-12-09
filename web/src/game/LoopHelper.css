@@ -249,3 +249,24 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+.loop-recording-turn-chip {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+  z-index: 420;
+  min-width: max-content;
+  white-space: nowrap;
+  padding: var(--sp-0h) var(--sp-2);
+  font-size: var(--fs-2xs);
+  line-height: 1.2;
+  box-shadow: var(--shadow-2);
+}
+
+.loop-recording-turn-chip.is-standalone {
+  position: fixed;
+  top: var(--sp-2);
+  left: var(--sp-3);
+  transform: none;
+}

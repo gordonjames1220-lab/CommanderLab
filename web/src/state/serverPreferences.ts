@@ -11,12 +11,14 @@ export function serverPreferences(
   settings: AppState['settings'],
   game: AppState['game'] = getState().game,
   seatPhaseStops: AppState['seatPhaseStops'] = getState().seatPhaseStops,
+  passUntilAffected = getState().passUntilAffected,
 ): ServerPreferences {
-  const effectiveStops = settings.smartStops
+  const effectiveSmartStops = settings.smartStops || passUntilAffected
+  const effectiveStops = effectiveSmartStops
     ? settings.phaseStops
     : computeDynamicPhaseStops(game, seatPhaseStops, settings.phaseStops)
   return {
-    phases: serverPhaseStops(settings.smartStops, effectiveStops),
+    phases: serverPhaseStops(effectiveSmartStops, effectiveStops),
     confirmEmptyManaPool: settings.manaPayment.confirmEmptyPool,
     // The same object carries what the table is told about this player's own look (APR-6).
     appearance: buildAppearanceToken({ sleeveId: settings.sleeveId }),

@@ -19,11 +19,13 @@ import {
   setSetting,
   setState,
   startActionLoop,
+  toggleLoopRecording,
   getState,
 } from '../state/store'
 import * as cmds from '../net/commands'
 import { resetGameEventOrder } from '../state/gameUtils'
-import { makeGameView, makePermanent, makePlayer } from '../__fixtures__/gameViews'
+import { describeLoopTargetName, loopPromptSignature } from './actionLoop'
+import { makeCard, makeGameView, makePermanent, makePlayer } from '../__fixtures__/gameViews'
 
 const DRUID_ID = 'd0010000-0000-0000-0000-000000000001'
 const VIZIER_ID = 'v0010000-0000-0000-0000-000000000002'
@@ -514,5 +516,242 @@ describe('loopRunner integration with Devoted Druid combo', () => {
     setState({ priorityRequest: liveGame })
     maybeAutoPass(liveGame)
     expect(passSpy).not.toHaveBeenCalled()
+  })
+
+  it('replays repeatable target and choice loops (Walking Ballista + Heliod) for 29 iterations and stops cleanly on completion, unexpected prompts, invalid targets, or opponent priority', async () => {
+    const BALLISTA_ID = 'ballista-1'
+    const OPP_ID = 'opp-1'
+    const ME_ID = 'me-1'
+    const G_COMBO = 'game-ballista-heliod'
+
+    let myLife = 40
+    let oppLife = 40
+    let ballistaCounters = 2
+    let phaseStage: 'idle' | 'ability' | 'dmg_target' | 'dmg_stack' | 'heliod_target' | 'heliod_stack' = 'idle'
+    let oppInterceptAt: number | null = null
+    let unexpectedPromptAt: number | null = null
+    let illegalTargetAt: number | null = null
+    let damageDispatched = 0
+    let msgSeq = 100
+
+    const comboGame = (mePriority: boolean, oppPriority: boolean, stackCount: number, playable: string[] = []) =>
+      makeGameView({
+        myPlayerId: ME_ID,
+        turn: 7,
+        phase: 'PRECOMBAT_MAIN',
+        step: 'PRECOMBAT_MAIN',
+        activePlayerId: ME_ID,
+        activePlayerName: 'Alice',
+        priorityPlayerName: oppPriority ? 'Bob' : 'Alice',
+        canPlayObjects: playable.length > 0
+          ? { objects: Object.fromEntries(playable.map((id) => [id, { other: [{ id: 'ab-ping', value: 'Ping' }] }])) }
+          : undefined,
+        stack: stackCount > 0
+          ? { [`stk-${stackCount}`]: makeCard({ id: `stk-${stackCount}`, name: 'Ability', isAbility: true }) }
+          : {},
+        players: [
+          makePlayer({
+            playerId: ME_ID,
+            name: 'Alice',
+            life: myLife,
+            controlled: true,
+            isActive: true,
+            hasPriority: mePriority,
+            battlefield: {
+              [BALLISTA_ID]: makePermanent({
+                id: BALLISTA_ID,
+                controllerId: ME_ID,
+                name: 'Walking Ballista',
+                counters: [{ name: '+1/+1', count: ballistaCounters }],
+              }),
+            },
+          }),
+          makePlayer({
+            playerId: OPP_ID,
+            name: 'Bob',
+            life: oppLife,
+            controlled: false,
+            hasPriority: oppPriority,
+          }),
+        ],
+      })
+
+    const emitSelect = (view: ReturnType<typeof comboGame>, playable: string[]) => {
+      setTimeout(() => {
+        handleMessage({
+          type: 'event',
+          method: 'GAME_SELECT',
+          objectId: G_COMBO,
+          messageId: ++msgSeq,
+          data: {
+            gameView: view,
+            options: Object.fromEntries(playable.map((id) => [id, true])),
+          },
+        })
+      }, 0)
+    }
+
+    const emitPrompt = (method: string, message: string, options: Record<string, string>) => {
+      setTimeout(() => {
+        handleMessage({
+          type: 'event',
+          method,
+          objectId: G_COMBO,
+          messageId: ++msgSeq,
+          data: {
+            gameId: G_COMBO,
+            message,
+            ...(method === 'GAME_CHOOSE_ABILITY'
+              ? { choices: options }
+              : { targets: Object.keys(options), options: { possibleTargets: Object.keys(options) } }),
+          },
+        })
+      }, 0)
+    }
+
+    vi.spyOn(cmds, 'sendPlayerUUID').mockImplementation(async (uuid) => {
+      if (uuid === BALLISTA_ID && phaseStage === 'idle') {
+        phaseStage = 'ability'
+        emitPrompt('GAME_CHOOSE_ABILITY', 'Choose ability of Walking Ballista', {
+          'ab-ping': 'Remove a +1/+1 counter from Walking Ballista: Deal 1 damage to any target.',
+          'ab-pump': '{4}: Put a +1/+1 counter on Walking Ballista.',
+        })
+      } else if (uuid === 'ab-ping' && phaseStage === 'ability') {
+        phaseStage = 'dmg_target'
+        const targets: Record<string, string> = illegalTargetAt !== null && damageDispatched + 1 >= illegalTargetAt
+          ? { [ME_ID]: 'Alice' } // Bob gained hexproof / illegal
+          : { [OPP_ID]: 'Bob', [ME_ID]: 'Alice' }
+        emitPrompt('GAME_TARGET', 'Select damage target', targets)
+      } else if (uuid === OPP_ID && phaseStage === 'dmg_target') {
+        damageDispatched++
+        if (unexpectedPromptAt !== null && damageDispatched === unexpectedPromptAt) {
+          emitPrompt('GAME_TARGET', 'Select card to discard', { [ME_ID]: 'Alice' })
+          return { type: 'result', action: 'sendPlayerUUID', ok: true }
+        }
+        ballistaCounters--
+        phaseStage = 'dmg_stack'
+        emitSelect(comboGame(true, false, 1), [])
+      } else if (uuid === BALLISTA_ID && phaseStage === 'heliod_target') {
+        phaseStage = 'heliod_stack'
+        emitSelect(comboGame(true, false, 1), [])
+      }
+      return { type: 'result', action: 'sendPlayerUUID', ok: true }
+    })
+
+    vi.spyOn(cmds, 'sendPlayerBoolean').mockImplementation(async () => {
+      if (phaseStage === 'dmg_stack') {
+        oppLife--
+        myLife++
+        phaseStage = 'heliod_target'
+        emitPrompt('GAME_TARGET', 'Put a +1/+1 counter on target creature', {
+          [BALLISTA_ID]: 'Walking Ballista',
+        })
+      } else if (phaseStage === 'heliod_stack') {
+        ballistaCounters++
+        phaseStage = 'idle'
+        if (oppInterceptAt !== null && damageDispatched >= oppInterceptAt) {
+          emitSelect(comboGame(false, true, 0, []), [])
+        } else {
+          emitSelect(comboGame(true, false, 0, [BALLISTA_ID]), [BALLISTA_ID])
+        }
+      }
+      return { type: 'result', action: 'sendPlayerBoolean', ok: true }
+    })
+
+    const initial = comboGame(true, false, 0)
+    setState({
+      phase: 'game',
+      gameId: G_COMBO,
+      game: initial,
+      playableIds: [BALLISTA_ID],
+      feedback: null,
+      userRequest: null,
+      gameEnd: null,
+    })
+
+    // Verify helper target naming & prompt signature
+    expect(describeLoopTargetName(initial, null, OPP_ID)).toBe('Bob')
+    expect(
+      loopPromptSignature({ message: 'Select damage target', title: 'Choose target' }),
+    ).toBe('select damage target')
+
+    const comboSteps: LoopStep[] = [
+      { kind: 'uuid', uuid: BALLISTA_ID, label: 'Walking Ballista' },
+      {
+        kind: 'option',
+        method: 'GAME_CHOOSE_ABILITY',
+        optionId: 'ab-ping',
+        optionLabel: 'Remove a +1/+1 counter from Walking Ballista: Deal 1 damage to any target.',
+        promptKey: 'choose ability of walking ballista',
+        label: 'Remove counter: 1 dmg',
+      },
+      {
+        kind: 'target',
+        method: 'GAME_TARGET',
+        targetId: OPP_ID,
+        targetLabel: 'Bob',
+        promptKey: 'select damage target',
+        label: 'Bob',
+      },
+      { kind: 'pass', requiresStack: true, label: 'Pass' },
+      {
+        kind: 'target',
+        method: 'GAME_TARGET',
+        targetId: BALLISTA_ID,
+        targetLabel: 'Walking Ballista',
+        promptKey: 'put a +1/+1 counter on target creature',
+        label: 'Walking Ballista',
+      },
+      { kind: 'pass', requiresStack: true, label: 'Pass' },
+    ]
+
+    // Record cycle check
+    toggleLoopRecording()
+    for (const st of comboSteps) recordLoopAction(st)
+    toggleLoopRecording()
+    expect(getState().actionLoop.recordedSteps).toHaveLength(6)
+
+    // 1. Run 29 iterations cleanly -> deals 29 damage (40 -> 11) and completes
+    startActionLoop(comboSteps, 29)
+    await flushTimers(29 * 14 + 20)
+    expect(getState().actionLoop).toMatchObject({ status: 'completed', stopReason: null, stopDetail: null, completedIterations: 29 })
+    expect(oppLife).toBe(11)
+    expect(myLife).toBe(69)
+    expect(ballistaCounters).toBe(2)
+
+    // 2. Stops on opponent priority mid-loop
+    oppLife = 40
+    myLife = 40
+    damageDispatched = 0
+    phaseStage = 'idle'
+    oppInterceptAt = 3
+    setState({ game: comboGame(true, false, 0, [BALLISTA_ID]), playableIds: [BALLISTA_ID], feedback: null })
+    startActionLoop(comboSteps, 29)
+    await flushTimers(60)
+    expect(getState().actionLoop.status).toBe('stopped')
+    expect(getState().actionLoop.stopReason).toBe('opponent_priority')
+    expect(getState().actionLoop.completedIterations).toBe(3)
+
+    // 3. Stops on unexpected prompt mismatch
+    oppInterceptAt = null
+    unexpectedPromptAt = 2
+    damageDispatched = 0
+    phaseStage = 'idle'
+    setState({ game: comboGame(true, false, 0, [BALLISTA_ID]), playableIds: [BALLISTA_ID], feedback: null })
+    startActionLoop(comboSteps, 29)
+    await flushTimers(50)
+    expect(getState().actionLoop.status).toBe('stopped')
+    expect(getState().actionLoop.stopReason).toBe('prompt')
+
+    // 4. Stops when recorded target becomes illegal / missing from target options
+    unexpectedPromptAt = null
+    illegalTargetAt = 2
+    damageDispatched = 0
+    phaseStage = 'idle'
+    setState({ game: comboGame(true, false, 0, [BALLISTA_ID]), playableIds: [BALLISTA_ID], feedback: null })
+    startActionLoop(comboSteps, 29)
+    await flushTimers(50)
+    expect(getState().actionLoop.status).toBe('stopped')
+    expect(getState().actionLoop.stopReason).toBe('unavailable')
   })
 })

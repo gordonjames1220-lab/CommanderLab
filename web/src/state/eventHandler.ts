@@ -28,9 +28,18 @@ import { handleReplayGame, handleReplayUpdate, handleReplayDone } from './events
 import { handleViewLimitedDeck, handleViewSideboard } from './events/views'
 import { notifyStagingRoster } from './stagingSounds'
 import { perfMark } from '../system/perfProbe'
-import { isRollbackPending } from './actions'
+import { isRollbackPending, cancelPassUntilAffected } from './actions'
 import { applyRollbackOutcome } from './rollbackVote'
 import { onLoopServerEvent } from './loopRunner'
+
+function disarmPassUntilAffectedOnPrompt(objectId: string | null) {
+  const st = getState()
+  if (!st.passUntilAffected) return
+  const me = st.game?.players?.find((p) => p.controlled)
+  if (!me?.hasPriority) {
+    cancelPassUntilAffected(objectId ?? st.gameId)
+  }
+}
 
 export function handleMessage(msg: ProxyMessage) {
   switch (msg.type) {
@@ -211,6 +220,7 @@ function handleEvent(method: string, objectId: string | null, data: unknown, mes
     if (feedback && !applyChoiceMemory(feedback, objectId ?? s.gameId, s)) {
       notifyFeedbackOpened(feedback)
       setState({ feedback })
+      disarmPassUntilAffectedOnPrompt(objectId)
     }
   }
   switch (method) {
@@ -319,6 +329,7 @@ function handleEvent(method: string, objectId: string | null, data: unknown, mes
     }
     case 'GAME_ASK': {
       handleGameAsk(method, data, objectId, s)
+      if (getState().feedback) disarmPassUntilAffectedOnPrompt(objectId)
       break
     }
     case 'GAME_CHOOSE_CHOICE': {
@@ -326,6 +337,7 @@ function handleEvent(method: string, objectId: string | null, data: unknown, mes
     }
     case 'USER_REQUEST_DIALOG': {
       handleUserRequestDialog(data, objectId, s)
+      if (getState().userRequest) disarmPassUntilAffectedOnPrompt(objectId)
       break
     }
     case 'GAME_ERROR': {

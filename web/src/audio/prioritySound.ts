@@ -28,7 +28,15 @@ export function effectivePrioritySound(mode: PrioritySoundMode, smartStops: bool
 }
 
 /** Why the client keeps a priority window instead of passing it (`maybeAutoPass`). */
-export type PriorityStopReason = 'prompt' | 'rollback-vote' | 'controlled-priority' | 'combat' | 'phase-stop'
+export type PriorityStopReason =
+  | 'prompt'
+  | 'rollback-vote'
+  | 'controlled-priority'
+  | 'combat'
+  | 'phase-stop'
+  | 'stack'
+  | 'held-priority'
+  | 'my-turn'
 
 /**
  * The cue for a window the client decided to keep. Only `on-stop` plays it, and

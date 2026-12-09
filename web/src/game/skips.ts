@@ -8,6 +8,8 @@ export interface SkipDef {
 
 export const CANCEL_SKIP_ACTION = 'PASS_PRIORITY_CANCEL_ALL_ACTIONS'
 export const CANCEL_SKIP_SHORTCUT = 'F3'
+export const PASS_UNTIL_AFFECTED_ACTION = 'PASS_UNTIL_AFFECTED'
+export const PASS_UNTIL_AFFECTED_SHORTCUT = 'F8'
 
 export const SKIPS: SkipDef[] = [
   { key: 'turn', action: 'PASS_PRIORITY_UNTIL_NEXT_TURN', shortcut: 'F4', flag: 'passedTurn', labelKey: 'skip_turn' },
@@ -20,6 +22,10 @@ export const SKIPS: SkipDef[] = [
 
 export function skipForShortcut(shortcut: string): SkipDef | undefined {
   return SKIPS.find((s) => s.shortcut === shortcut)
+}
+
+export function isPassUntilAffectedShortcut(shortcut: string): boolean {
+  return shortcut === PASS_UNTIL_AFFECTED_SHORTCUT
 }
 
 export function activeSkipOf(me: Partial<Record<SkipDef['flag'], unknown>> | null | undefined): SkipDef | null {

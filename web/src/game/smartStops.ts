@@ -1,6 +1,6 @@
 import type { GameView, PlayableObjectStats } from '../net/types'
 
-const MANA_ABILITY_RE = /:\s*Add\s+(\{|one |two |three |an |x )/i
+export const MANA_ABILITY_RE = /:\s*Add\s+(\{|one |two |three |an |x )/i
 
 function hasNonManaAction(stats: PlayableObjectStats | undefined): boolean {
   if (!stats) return false

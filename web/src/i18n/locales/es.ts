@@ -1657,6 +1657,8 @@ export const es: TranslationSchema = {
     skip_my_turn: 'Mi turno',
     skip_stack: 'Pila resuelta',
     skip_before_mine: 'El end antes del mío',
+    skip_affected: 'Pasar hasta algo relevante',
+    skip_affected_hint: 'Pasa ventanas vacías en turnos rivales hasta un hechizo/habilidad, ataque/bloqueo, decisión, tu turno o parada armada.',
     skip_cancel: 'Cancelar skip',
     skip_active_to: 'Saltando a {dest}',
     switch_hand: 'Cambiar de mano',

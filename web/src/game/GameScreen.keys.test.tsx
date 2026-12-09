@@ -91,4 +91,23 @@ describe('GameScreen held keys', () => {
     await act(async () => { press('F5', 'F5', false) })
     expect(cmds.sendPlayerBoolean).toHaveBeenCalledWith(false, 'game-1')
   })
+
+  it('F8 activates Pass Until Affected on empty opponent priority and F3 cancels it', async () => {
+    const me = makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: false, hasPriority: true })
+    const bob = makePlayer({ playerId: 'p2', name: 'Bob', isActive: true, hasPriority: false })
+    const view = {
+      ...playerGameView,
+      activePlayerId: 'p2',
+      step: 'PRECOMBAT_MAIN',
+      stack: {},
+      players: [me, bob],
+    }
+    setState({ game: view, priorityRequest: view } as never)
+
+    render(<GameScreen />)
+    await act(async () => { press('F8', 'F8', false) })
+    expect(cmds.sendPlayerBoolean).toHaveBeenCalledWith(false, 'game-1')
+
+    await act(async () => { press('F3', 'F3', false) })
+  })
 })

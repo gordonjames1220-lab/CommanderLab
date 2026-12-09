@@ -12,9 +12,10 @@ interface GameTopBarProps {
   center: ReactNode
   menu: ReactNode
   toggles: ReactNode
+  turnAnchorRef?: (el: HTMLElement | null) => void
 }
 
-export default function GameTopBar({ game, center, menu, toggles }: GameTopBarProps) {
+export default function GameTopBar({ game, center, menu, toggles, turnAnchorRef }: GameTopBarProps) {
   const { t } = useTranslation()
   const dayNight = dayNightStateOf(game)
   const [turnGlow, clearTurnGlow] = useChangeFlag(game?.turn)
@@ -36,10 +37,16 @@ export default function GameTopBar({ game, center, menu, toggles }: GameTopBarPr
         {game && (
           <div className="game-topbar-turn" data-testid="game-status">
             <span
-              className={`game-topbar-turn-num${turnGlow ? ' turn-glow' : ''}`}
-              onAnimationEnd={turnGlow ? clearTurnGlow : undefined}
+              className="game-turn-slot"
+              data-testid={turnAnchorRef ? 'game-turn-slot' : undefined}
+              ref={turnAnchorRef}
             >
-              {t('game', 'turn')} {game.turn}
+              <span
+                className={`game-topbar-turn-num${turnGlow ? ' turn-glow' : ''}`}
+                onAnimationEnd={turnGlow ? clearTurnGlow : undefined}
+              >
+                {t('game', 'turn')} {game.turn}
+              </span>
             </span>
             <PhaseName step={game.step ?? ''} />
             {dayNight && (

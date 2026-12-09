@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import * as cmds from '../net/commands'
-import { clearFeedback, recordDungeonRoom, recordLoopAction, setStoreError, useStore } from '../state/store'
+import { clearFeedback, markLocalPriorityAction, recordDungeonRoom, recordLoopAction, setStoreError, useStore } from '../state/store'
 import { getState } from '../state/state'
 import type { FeedbackOption, FeedbackPrompt } from './feedback'
+import { LOOPABLE_OPTION_METHODS, LOOPABLE_TARGET_METHODS, describeLoopTargetName, loopPromptSignature } from './actionLoop'
 import { ventureChoiceFromPrompt } from './dungeons'
 import { useTranslation, t as tStatic } from '../i18n'
 import { perfMark } from '../system/perfProbe'
@@ -135,18 +136,36 @@ export function useFeedbackForm(): UseFeedbackForm {
     const venture = current.method === 'GAME_ASK' ? ventureChoiceFromPrompt(current.message, option.label) : null
     void send(async () => {
       const result = await sendValue(current, option.value)
-      if (result.ok && venture) {
-        const me = getState().game?.players?.find((p) => p.controlled)?.name ?? ''
-        recordDungeonRoom(current.gameId, me, venture.dungeon, venture.room)
-      }
-      if (result.ok && current.method === 'GAME_CHOOSE_ABILITY') {
-        recordLoopAction({
-          kind: 'option',
-          method: current.method,
-          optionId: option.id,
-          optionLabel: option.label,
-          label: option.label,
-        })
+      if (result.ok) {
+        const latest = getState()
+        if (latest.game?.players?.find((p) => p.controlled)?.hasPriority) {
+          markLocalPriorityAction(true)
+        }
+        if (venture) {
+          const me = latest.game?.players?.find((p) => p.controlled)?.name ?? ''
+          recordDungeonRoom(current.gameId, me, venture.dungeon, venture.room)
+        }
+        if (LOOPABLE_TARGET_METHODS.has(current.method) && current.max <= 1) {
+          const targetId = option.value || option.id
+          const targetName = describeLoopTargetName(latest.game, current, targetId)
+          recordLoopAction({
+            kind: 'target',
+            method: current.method,
+            targetId,
+            targetLabel: targetName,
+            promptKey: loopPromptSignature(current),
+            label: targetName,
+          })
+        } else if (LOOPABLE_OPTION_METHODS.has(current.method)) {
+          recordLoopAction({
+            kind: 'option',
+            method: current.method,
+            optionId: option.id,
+            optionLabel: option.label,
+            promptKey: loopPromptSignature(current),
+            label: option.label,
+          })
+        }
       }
       return result
     }, t('errors', 'send_failed'))
