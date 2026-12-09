@@ -64,7 +64,7 @@
 
 .board-shell-divider.has-strip {
   height: 36px;
-  z-index: 30;
+  z-index: 35;
   background:
     linear-gradient(
       90deg,

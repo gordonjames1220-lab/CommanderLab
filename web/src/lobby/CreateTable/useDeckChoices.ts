@@ -1,6 +1,7 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { getAllAvailableDecks, deckRef, sameDeck, type Deck } from '../decks'
 import { isHumanSeatType, type SeatConfig } from './constants'
+import { PROFILE_SYNCED_EVENT } from '../../system/profileSync'
 
 /**
  * The decks the Create Table wizard can seat: the list (bundled + legacy right away, the stored
@@ -9,28 +10,36 @@ import { isHumanSeatType, type SeatConfig } from './constants'
 export function useDeckChoices(storeDeck: Deck | null, setSeatConfigs: Dispatch<SetStateAction<SeatConfig[]>>) {
   const [availableDecks, setAvailableDecks] = useState<Deck[]>(() => getAllAvailableDecks())
   const [decksLoaded, setDecksLoaded] = useState(false)
+  const loadDecks = useCallback(async (isCancelled?: () => boolean) => {
+    try {
+      const mod = await import('../../decks/storage')
+      const st = mod.getDeckStorage()
+      const v2 = await st.list()
+      if (isCancelled?.()) return
+      const maps = new Map<string, Deck>()
+      for (const d of v2) {
+        const deck: Deck = { ...d, id: d.id || `v2:${d.name}` }
+        maps.set(deckRef(deck), deck)
+      }
+      for (const d of getAllAvailableDecks()) {
+        if (!maps.has(deckRef(d))) maps.set(deckRef(d), d)
+      }
+      setAvailableDecks([...maps.values()])
+    } catch {}
+    if (!isCancelled?.()) setDecksLoaded(true)
+  }, [])
+
   useEffect(() => {
     let cancelled = false
-    void (async () => {
-      try {
-        const mod = await import('../../decks/storage')
-        const st = mod.getDeckStorage()
-        const v2 = await st.list()
-        if (cancelled) return
-        const maps = new Map<string, Deck>()
-        for (const d of v2) {
-          const deck: Deck = { ...d, id: d.id || `v2:${d.name}` }
-          maps.set(deckRef(deck), deck)
-        }
-        for (const d of getAllAvailableDecks()) {
-          if (!maps.has(deckRef(d))) maps.set(deckRef(d), d)
-        }
-        setAvailableDecks([...maps.values()])
-      } catch {}
-      if (!cancelled) setDecksLoaded(true)
-    })()
-    return () => { cancelled = true }
-  }, [])
+    void loadDecks(() => cancelled)
+    const onSynced = () => { void loadDecks(() => cancelled) }
+    window.addEventListener(PROFILE_SYNCED_EVENT, onSynced)
+    return () => {
+      cancelled = true
+      window.removeEventListener(PROFILE_SYNCED_EVENT, onSynced)
+    }
+  }, [loadDecks])
+
   const [myDeck, setMyDeckState] = useState<Deck | null>(() => {
     const avail = getAllAvailableDecks()
     if (storeDeck) {
@@ -42,11 +51,20 @@ export function useDeckChoices(storeDeck: Deck | null, setSeatConfigs: Dispatch<
   })
   const [simDeck, setSimDeck] = useState<Deck | null>(() => getAllAvailableDecks()[0] ?? null)
 
-  // Si la lista de mazos llega tarde (storage async) y no hay selección, coger el primero.
+  // Refresh selected decks whenever async storage / profile sync resolves so stale
+  // storeDeck / localStorage snapshots are replaced by the latest stored deck edits.
   useEffect(() => {
     if (availableDecks.length === 0) return
-    if (!myDeck) setMyDeckState(availableDecks[0])
-    if (!simDeck) setSimDeck(availableDecks[0])
+    setMyDeckState((prev) => {
+      if (!prev) return availableDecks[0]
+      const fresh = availableDecks.find((d) => sameDeck(d, prev))
+      return fresh ?? prev
+    })
+    setSimDeck((prev) => {
+      if (!prev) return availableDecks[0]
+      const fresh = availableDecks.find((d) => sameDeck(d, prev))
+      return fresh ?? availableDecks[0]
+    })
   }, [availableDecks])
 
   /** Resuelve un mazo por referencia estable (id) con fallback por nombre (form persistido antiguo). */

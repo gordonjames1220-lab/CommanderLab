@@ -101,7 +101,17 @@ export function podQuadrantOrder(
     const topRight = topOpponent ? outSeats[0] : outSeats[1]
     return [topLeft, topRight, bottomSeat, undefined]
   }
-  // > 2 active players remain: preserve clockwise seating starting at Bottom-Left:
+  if (active.length === 3) {
+    const controlledActive = rotated.find((p) => p.controlled && !isPlayerOut(p))
+    const hasAnyControlled = rotated.some((p) => p.controlled)
+    if (controlledActive || !hasAnyControlled) {
+      const bottomSeat = controlledActive ?? active[0]
+      const [topLeft, topRight] = active.filter((p) => p !== bottomSeat)
+      return [topLeft, topRight, bottomSeat, undefined]
+    }
+  }
+  // 4 active players (or defeated local player watching 3 active opponents):
+  // preserve clockwise 2x2 seating starting at Bottom-Left:
   // BL (me) -> TL (next) -> TR (2nd) -> BR (acts right before me)
   return [rotated[1], rotated[2], rotated[0], rotated[3]]
 }
@@ -160,7 +170,10 @@ export default function TwoHeadedBoard({
    * [topLeft (next)]  [topRight (2nd)]
    * [botLeft (me)]    [botRight (acts right before me)]
    *
-   * With 3 players botRight is undefined (collapsed) while preserving clockwise order.
+   * With 3 active players (or <= 2 active players), botRight is undefined (collapsed)
+   * while preserving relative clockwise order:
+   * - 3 active: BL (me, full lower half), TL (next active opponent), TR (2nd active opponent)
+   * - <= 2 active: BL (me, full lower half), TL (remaining opponent)
    */
   const clockwisePlayers = useMemo(() => clockwisePodSeats(allPlayers), [allPlayers])
   const [topLeft, topRight, botLeft, botRight] = useMemo(

@@ -1,12 +1,13 @@
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import PhaseBar from './PhaseBar'
-import { getState, setHandHidden, setPodFocusedSeat } from '../state/store'
+import { getState, setHandHidden, setHandPopupOpen, setPodFocusedSeat } from '../state/store'
 import { setLanguage } from '../i18n'
 
 afterEach(() => {
   cleanup()
   setHandHidden(false)
+  setHandPopupOpen(false)
   setPodFocusedSeat(null)
 })
 
@@ -71,6 +72,31 @@ describe('PhaseBar wipe', () => {
     expect(queryByTestId('hand-visibility-toggle')).toBeNull()
     expect(queryByTestId('seat-focus-toggle')).toBeNull()
     expect(container.querySelector('.phase-bar-actions')).toBeNull()
+    setLanguage('es')
+  })
+
+  it('renders a hand popup toggle next to the Demonstrate Loop button and toggles handPopupOpen', () => {
+    setLanguage('en')
+    const { getByTestId, queryByTestId, rerender } = render(
+      <PhaseBar step="PRECOMBAT_MAIN" showLoopToggle showHandPopupToggle />,
+    )
+    const loopBtn = getByTestId('loop-helper-toggle')
+    const popupBtn = getByTestId('hand-popup-toggle')
+    expect(loopBtn.nextElementSibling).toBe(popupBtn)
+    expect(popupBtn.getAttribute('aria-pressed')).toBe('false')
+    expect(popupBtn.getAttribute('aria-label')).toBe('Open hand popup')
+
+    fireEvent.click(popupBtn)
+    expect(getState().handPopupOpen).toBe(true)
+    expect(popupBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(popupBtn.getAttribute('aria-label')).toBe('Close hand popup')
+
+    fireEvent.click(popupBtn)
+    expect(getState().handPopupOpen).toBe(false)
+
+    rerender(<PhaseBar step="PRECOMBAT_MAIN" showLoopToggle={false} showHandPopupToggle={false} />)
+    expect(queryByTestId('loop-helper-toggle')).toBeNull()
+    expect(queryByTestId('hand-popup-toggle')).toBeNull()
     setLanguage('es')
   })
 })

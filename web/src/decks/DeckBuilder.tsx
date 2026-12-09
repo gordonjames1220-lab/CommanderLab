@@ -165,11 +165,13 @@ export default function DeckBuilder({ deckId, onClose }: { deckId: string; onClo
   const savedTimerRef = useRef<number | null>(null)
   const partnerMigratedRef = useRef(false)
   const deckRef = useRef<DeckV2 | null>(null)
+  const persistPromiseRef = useRef<Promise<void> | null>(null)
   deckRef.current = deck
 
   useEffect(() => () => {
     if (debounceRef.current) {
       window.clearTimeout(debounceRef.current)
+      debounceRef.current = null
       const pending = deckRef.current
       if (pending) void persist(pending)
     }
@@ -280,11 +282,15 @@ export default function DeckBuilder({ deckId, onClose }: { deckId: string; onClo
 
   const persist = async (next: DeckV2) => {
     setSaveState('saving')
+    const run = storage.put(settleDraft({ ...next, updatedAt: Date.now() }))
+    persistPromiseRef.current = run
     try {
-      await storage.put(settleDraft({ ...next, updatedAt: Date.now() }))
+      await run
     } catch {
       setSaveState('error')
       return
+    } finally {
+      if (persistPromiseRef.current === run) persistPromiseRef.current = null
     }
     setSaveState('saved')
     if (savedTimerRef.current) window.clearTimeout(savedTimerRef.current)
@@ -294,6 +300,7 @@ export default function DeckBuilder({ deckId, onClose }: { deckId: string; onClo
   const schedulePersist = (next: DeckV2) => {
     const settled = settleDraft(next)
     const pruned = settled.stackPiles ? { ...settled, stackPiles: pruneStackPiles(settled.stackPiles, settled.cards) } : settled
+    deckRef.current = pruned
     setDeck(pruned)
     if (debounceRef.current) window.clearTimeout(debounceRef.current)
     debounceRef.current = window.setTimeout(() => {
@@ -313,7 +320,15 @@ export default function DeckBuilder({ deckId, onClose }: { deckId: string; onClo
     if (debounceRef.current) {
       window.clearTimeout(debounceRef.current)
       debounceRef.current = null
-      if (deck) void persist(deck)
+      const pending = deckRef.current ?? deck
+      if (pending) {
+        void persist(pending).finally(onClose)
+        return
+      }
+    }
+    if (persistPromiseRef.current) {
+      void persistPromiseRef.current.catch(() => undefined).finally(onClose)
+      return
     }
     onClose()
   }

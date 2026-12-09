@@ -10,7 +10,7 @@ import {
   syncProfileOnConnect,
 } from './profileSync'
 import * as cmds from '../net/commands'
-import { setState } from '../state/state'
+import { getState, setState } from '../state/state'
 
 vi.mock('../state/gateway', () => ({
   getGateway: () => ({ isOpen: true }),
@@ -66,6 +66,7 @@ describe('profileSync', () => {
   it('auto-merges local IndexedDB decks and match records with server profile on first login', async () => {
     const storage = getDeckStorage()
     await storage.put(sampleDeck('local-1', 'Local Azusa', 200))
+    const remoteUpdated = Date.now() + 10_000
     await matchHistoryStore.add({
       endedAt: 1000,
       gameId: 'local-g1',
@@ -81,7 +82,7 @@ describe('profileSync', () => {
       username: 'alice',
       displayName: 'Alice',
       profile: { flagName: 'us', avatarId: 12 },
-      decks: [sampleDeck('remote-1', 'Remote Atraxa', 300)],
+      decks: [sampleDeck('remote-1', 'Remote Atraxa', remoteUpdated)],
       deletedDeckIds: {},
       matches: [
         {
@@ -103,7 +104,7 @@ describe('profileSync', () => {
       username: 'alice',
       displayName: 'Alice',
       profile: { flagName: 'us', avatarId: 12 },
-      decks: [sampleDeck('remote-1', 'Remote Atraxa', 300), sampleDeck('local-1', 'Local Azusa', 200)],
+      decks: [sampleDeck('remote-1', 'Remote Atraxa', remoteUpdated), sampleDeck('local-1', 'Local Azusa', 200)],
       deletedDeckIds: {},
       matches: [
         {
@@ -175,5 +176,37 @@ describe('profileSync', () => {
     expect(normalizeProxyHttpBase('100.88.183.66')).toBe('http://100.88.183.66:8788')
     expect(normalizeProxyHttpBase('http://100.88.183.66:8787')).toBe('http://100.88.183.66:8788')
     expect(normalizeProxyHttpBase('wss://proxy.example.com/ws')).toBe('https://proxy.example.com:8788')
+  })
+
+  it('syncs store.myDeck when an edited deck is saved or deleted in storage, and preserves remote updatedAt', async () => {
+    const storage = getDeckStorage()
+    const initial = sampleDeck('d-edit', 'Edited Deck', 1000)
+    await storage.put(initial)
+    setState({ myDeck: initial as never })
+
+    // Editing the deck (e.g. removing Lightning Bolt) immediately updates store.myDeck
+    const edited = { ...initial, cards: [], updatedAt: 2000 }
+    await storage.put(edited)
+    expect(getState().myDeck?.cards).toEqual([])
+
+    // Deleting the deck clears store.myDeck
+    await storage.del('d-edit')
+    expect(getState().myDeck).toBeNull()
+
+    // Downloading a remote deck from profileGet preserves its remote updatedAt (does not inflate to Date.now())
+    const remoteDeck = sampleDeck('d-remote', 'Remote Deck', 12345)
+    vi.spyOn(cmds, 'profileGet').mockResolvedValue({
+      username: 'alice',
+      displayName: 'Alice',
+      profile: { flagName: 'us', avatarId: 1 },
+      decks: [remoteDeck],
+      deletedDeckIds: {},
+      matches: [],
+      statsClearedAt: 0,
+    })
+    vi.spyOn(cmds, 'profileSync').mockResolvedValue(null)
+    await syncProfileOnConnect({ username: 'Alice' })
+    const savedRemote = await storage.get('d-remote')
+    expect(savedRemote?.updatedAt).toBe(12345)
   })
 })

@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as cmds from '../net/commands'
 import GameScreen from './GameScreen'
-import { initialState, setState } from '../state/state'
+import { getState, initialState, setState } from '../state/state'
 import { handleMessage } from '../state/store'
+import { setLanguage } from '../i18n'
 import { resetGameEventOrder } from '../state/gameUtils'
 import { makeCard, makeGameView, makePlayer, playerGameView, spectatorGameView } from '../__fixtures__/gameViews'
 import type { GameView } from '../net/types'
@@ -451,5 +455,89 @@ describe('GameScreen', () => {
     expect(bobBarAfter.getAttribute('data-life')).toBe('37')
     expect(bobBarAfter.querySelector('.life-value')?.textContent).toBe('37')
     expect(container.querySelector('[data-testid="version-badge"]')).toBeNull()
+  })
+
+  it('opens a scrollable floating hand popup from phase bar/menu and auto-closes when casting a card or playing a land', async () => {
+    setLanguage('en')
+    const uuidSpy = vi.spyOn(cmds, 'sendPlayerUUID').mockResolvedValue({ type: 'result', action: 'sendPlayerUUID', ok: true })
+    try {
+      const bolt = makeCard({ id: 'h-bolt', name: 'Lightning Bolt', cardTypes: ['INSTANT'], manaValue: 1 })
+      const mountain = makeCard({ id: 'h-mtn', name: 'Mountain', cardTypes: ['LAND'], manaValue: 0 })
+      const makeHandGame = (myHand: Record<string, typeof bolt>, extra: Partial<GameView> = {}) =>
+        makeGameView({
+          activePlayerId: 'p1',
+          myPlayerId: 'p1',
+          myHand,
+          players: [
+            makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: true, hasPriority: true, commandList: [] }),
+            makePlayer({ playerId: 'p2', name: 'Bob', commandList: [] }),
+          ],
+          ...extra,
+        })
+
+      const { getByTestId, queryByTestId } = show({
+        gameId: 'g-hand-popup',
+        game: makeHandGame({ 'h-bolt': bolt, 'h-mtn': mountain }),
+        playableIds: ['h-bolt', 'h-mtn'],
+      })
+
+      // Open via PhaseBar toggle next to Demonstrate Loop
+      const popupToggle = getByTestId('hand-popup-toggle')
+      expect(getByTestId('loop-helper-toggle').nextElementSibling).toBe(popupToggle)
+      fireEvent.click(popupToggle)
+
+      const overlay = getByTestId('hand-popup-overlay')
+      expect(overlay.querySelector('.pile-overlay-scroll')).not.toBeNull()
+      expect(overlay.textContent).toContain('Lightning Bolt')
+      expect(overlay.textContent).toContain('Mountain')
+
+      // Drawing another card does not close the popup
+      const island = makeCard({ id: 'h-isl', name: 'Island', cardTypes: ['LAND'], manaValue: 0 })
+      await act(async () => {
+        setState({ game: makeHandGame({ 'h-bolt': bolt, 'h-mtn': mountain, 'h-isl': island }) } as never)
+      })
+      expect(queryByTestId('hand-popup-overlay')).not.toBeNull()
+
+      // Clicking a playable card casts/plays it and closes the popup back to the battlefield
+      const mtnCard = overlay.querySelector('[data-card-id="h-mtn"]') as HTMLElement
+      fireEvent.click(mtnCard)
+      expect(uuidSpy).toHaveBeenCalledWith('h-mtn', 'g-hand-popup')
+      expect(queryByTestId('hand-popup-overlay')).toBeNull()
+      expect(getState().handPopupOpen).toBe(false)
+
+      // Re-open via toggle, then simulate a spell leaving hand onto the stack (auto-close)
+      fireEvent.click(getByTestId('hand-popup-toggle'))
+      expect(queryByTestId('hand-popup-overlay')).not.toBeNull()
+      await act(async () => {
+        setState({
+          game: makeHandGame(
+            { 'h-isl': island },
+            { stack: { 'h-bolt': bolt } },
+          ),
+        } as never)
+      })
+      expect(queryByTestId('hand-popup-overlay')).toBeNull()
+      expect(getState().handPopupOpen).toBe(false)
+    } finally {
+      uuidSpy.mockRestore()
+      setLanguage('es')
+    }
+  })
+
+  it('keeps middle bar toggles/spacing unshifted by the stack sidebar while compressing the battlefield slightly', () => {
+    const stripCss = readFileSync(join(process.cwd(), 'src/game/GameStrip.css'), 'utf8')
+    const phaseCss = readFileSync(join(process.cwd(), 'src/game/PhaseBar.css'), 'utf8')
+    const ringCss = readFileSync(join(process.cwd(), 'src/board/TurnOrderRing.css'), 'utf8')
+    const dockCss = readFileSync(join(process.cwd(), 'src/game/PodRightDock.css'), 'utf8')
+    const gameCss = readFileSync(join(process.cwd(), 'src/game/GameScreen.css'), 'utf8')
+
+    // Battlefield sits in minmax(0, 1fr) beside .pod-right-dock so the stack compresses the board instead of covering it
+    expect(gameCss).toMatch(/\.game-body\.has-pod-dock\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto/)
+    expect(dockCss).toMatch(/\.pod-stack-panel\s*\{[^}]*width:\s*clamp\(200px,\s*17vw,\s*270px\)/)
+    // Middle bar left controls/toggles do not compress when TurnOrderRing container shrinks
+    expect(stripCss).toMatch(/\.game-strip-left\s*\{[^}]*flex-shrink:\s*0/)
+    expect(stripCss).toMatch(/\.game-strip-center\s*\{[^}]*flex:\s*1\s+1\s+0[^}]*container:\s*strip\s*\/\s*inline-size/)
+    expect(phaseCss).toMatch(/\.phase-bar-actions\s*\{[^}]*flex-shrink:\s*0/)
+    expect(ringCss).toMatch(/@container\s+strip\s*\(max-width:\s*540px\)/)
   })
 })

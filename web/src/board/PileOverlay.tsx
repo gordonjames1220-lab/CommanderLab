@@ -22,6 +22,9 @@ interface PileOverlayProps {
   isLibrary?: boolean
   /** Revealed / looked-at cards turn face up one after another when the viewer opens. */
   flipIn?: boolean
+  className?: string
+  testId?: string
+  emptyText?: string
 }
 
 export default function PileOverlay({
@@ -34,6 +37,9 @@ export default function PileOverlay({
   onTargetClick,
   isLibrary = false,
   flipIn = false,
+  className,
+  testId,
+  emptyText,
 }: PileOverlayProps) {
   const { t } = useTranslation()
   const entries = Object.entries(cards)
@@ -47,7 +53,11 @@ export default function PileOverlay({
 
   return createPortal(
     <div className="pile-overlay-backdrop" onClick={onClose} data-space-shortcut-off="true">
-      <div className={`pile-overlay ${isLibrary ? 'library-overlay' : ''}`} onClick={(e) => e.stopPropagation()}>
+      <div
+        className={['pile-overlay', isLibrary ? 'library-overlay' : '', className ?? ''].filter(Boolean).join(' ')}
+        data-testid={testId}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="pile-overlay-header">
           <div className="pile-header-titles">
             <h3>{title} ({entries.length} {plural('dialogs', 'viewer_card', entries.length)})</h3>
@@ -100,7 +110,7 @@ export default function PileOverlay({
             )
           })}
           {entries.length === 0 && (
-            <EmptyState>{isLibrary ? t('board', 'pile_library') : t('common', 'search')}</EmptyState>
+            <EmptyState>{emptyText ?? (isLibrary ? t('board', 'pile_library') : t('common', 'search'))}</EmptyState>
           )}
         </div>
       </div>

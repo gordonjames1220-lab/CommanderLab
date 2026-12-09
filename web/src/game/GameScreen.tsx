@@ -14,7 +14,7 @@ import RewindBar from './RewindBar'
 import MobileSpectator from './MobileSpectator'
 import { useNarrowScreen } from './useNarrowScreen'
 import { useRewind, viewedSnapshot } from './rewind'
-import { getState, isRollbackVoteBlocking, maybeAutoPass, recordLoopAction, setStoreError, useGame, useSettings, useStore } from '../state/store'
+import { getState, isRollbackVoteBlocking, maybeAutoPass, recordLoopAction, setHandPopupOpen, setStoreError, useGame, useSettings, useStore } from '../state/store'
 import { describeLoopCardName } from './actionLoop'
 import LoopHelper from './LoopHelper'
 import { resolveSkipForSeatStops } from './seatPhaseStops'
@@ -75,7 +75,8 @@ import { crossZonePlayables } from '../board/crossZone'
 import { resolveTargetHits, targetZoneKindOf } from '../board/targetZones'
 import { combatActorsFrom } from '../state/gameUtils'
 import { effectiveBoardLayout } from '../board/boardLayout'
-import { isPlayerOut, MAX_BOARD_PLAYERS, spectatorHomeSeat } from '../board/boardShared'
+import { isPlayerOut, MAX_BOARD_PLAYERS, spectatorHomeSeat, useSwitchedHand } from '../board/boardShared'
+import PileOverlay from '../board/PileOverlay'
 import { useOverlayGutters } from './useOverlayGutters'
 import { useTranslation } from '../i18n'
 import { soundManager } from '../audio/soundManager'
@@ -373,6 +374,40 @@ export default function GameScreen() {
 
   const opps = game?.players?.filter((p) => !p.controlled) ?? []
   const isSpectator = !me
+  const handPopupOpen = useStore((s) => s.handPopupOpen)
+  const switchedHand = useSwitchedHand(game)
+  const popupHandCards = useMemo(() => switchedHand ?? game?.myHand ?? {}, [switchedHand, game?.myHand])
+  const prevPopupSnapRef = useRef<{ handIds: Set<string>; stackIds: Set<string>; bfIds: Set<string> } | null>(null)
+
+  useEffect(() => {
+    if (!handPopupOpen) {
+      prevPopupSnapRef.current = null
+      return
+    }
+    if (isSpectator || gameOver) {
+      setHandPopupOpen(false)
+      return
+    }
+    const currHandIds = new Set(Object.keys(popupHandCards))
+    const currStackIds = new Set(Object.keys(game?.stack ?? {}))
+    const currBfIds = new Set(Object.keys(me?.battlefield ?? {}))
+    const prev = prevPopupSnapRef.current
+    if (prev) {
+      const removedFromHand = [...prev.handIds].filter((id) => !currHandIds.has(id))
+      if (removedFromHand.length > 0) {
+        const movedToStackOrBoard = removedFromHand.some((id) => currStackIds.has(id) || currBfIds.has(id))
+        const stackOrLandGrew =
+          [...currStackIds].some((id) => !prev.stackIds.has(id)) ||
+          [...currBfIds].some((id) => !prev.bfIds.has(id))
+        const targetingOrManaPrompt = feedback?.method === 'GAME_TARGET' || feedback?.mode === 'mana'
+        if (movedToStackOrBoard || stackOrLandGrew || targetingOrManaPrompt) {
+          setHandPopupOpen(false)
+          return
+        }
+      }
+    }
+    prevPopupSnapRef.current = { handIds: currHandIds, stackIds: currStackIds, bfIds: currBfIds }
+  }, [handPopupOpen, isSpectator, gameOver, popupHandCards, game?.stack, me?.battlefield, feedback?.method, feedback?.mode])
   const topOpps = isSpectator ? (opps.length >= 2 ? opps.slice(0, opps.length - 1) : []) : opps
 
   const [selectedOppId, setSelectedOppId] = useState<string | null>(null)
@@ -511,6 +546,7 @@ export default function GameScreen() {
             <PhaseBar
               step={game.step ?? ''}
               showHandToggle={!isSpectator && !settings.handRail && !settings.handRow}
+              showHandPopupToggle={!isSpectator}
               showLoopToggle={!isSpectator}
               podFocusSeatId={podLocalFocusSeatId}
             />
@@ -724,6 +760,26 @@ export default function GameScreen() {
             targetIds={targetIdSet}
             onTargetClick={onTargetClick}
           />
+          {handPopupOpen && !isSpectator && (
+            <PileOverlay
+              title={t('game', 'pile_hand')}
+              cards={popupHandCards}
+              onClose={() => setHandPopupOpen(false)}
+              playableIds={playableIdSet}
+              onPlayCard={(id) => {
+                setHandPopupOpen(false)
+                void onPlayableClick(id)
+              }}
+              targetIds={targetIdSet}
+              onTargetClick={(id) => {
+                setHandPopupOpen(false)
+                void onTargetClick(id)
+              }}
+              className="hand-popup-overlay"
+              testId="hand-popup-overlay"
+              emptyText={t('game', 'hand_popup_empty')}
+            />
+          )}
           <SideboardScreen />
         </div>
       </DividerSlotContext.Provider>

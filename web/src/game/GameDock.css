@@ -4,10 +4,10 @@
   bottom: var(--dock-bottom, 104px);
   width: 250px;
   max-width: calc(100% - 16px);
-  /* Debajo de la franja de control (.board-shell-divider.has-strip, z 30): su
-     menú de configuración y el cajón son popups que deben pintar sobre el botón
-     de acción; a igual z ganaba el dock por orden del DOM y lo tapaba. */
-  z-index: 29;
+  /* Above .stack-group[data-spread] (z 30) and .card-slot.clickable:hover (z 20)
+     so hovering/expanding lands never cover the Resolve/Pass button, while staying
+     below .board-shell-divider.has-strip (z 35) so divider menus paint over it. */
+  z-index: 32;
   display: flex;
   flex-direction: column;
   align-items: flex-end;

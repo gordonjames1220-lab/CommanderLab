@@ -55,6 +55,15 @@ export function toggleHandHidden() {
   setState({ handHidden: !getState().handHidden })
 }
 
+/** Opens or closes the floating scrollable hand popup overlay. */
+export function setHandPopupOpen(open: boolean) {
+  setState({ handPopupOpen: open })
+}
+
+export function toggleHandPopupOpen() {
+  setState({ handPopupOpen: !getState().handPopupOpen })
+}
+
 /** Focuses or restores a Pod seat in TwoHeadedBoard (shared with the main PhaseBar). */
 export function setPodFocusedSeat(playerId: string | null) {
   setState({ podFocusedSeatId: playerId })
@@ -438,6 +447,7 @@ export function returnToLobby() {
     pendingSideboardScreen: null,
     elimination: null,
     handHidden: false,
+    handPopupOpen: false,
     podFocusedSeatId: null,
     error: null,
   })

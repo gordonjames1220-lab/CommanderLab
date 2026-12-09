@@ -171,4 +171,25 @@ describe('GameMenu', () => {
     fireEvent.click(menu.querySelector('[data-testid="game-menu-skip-turn"]')!)
     expect(onSkip).toHaveBeenCalledWith('PASS_PRIORITY_UNTIL_NEXT_TURN')
   })
+
+  it('exposes the floating hand popup option in the three-dot menu for controlled players', () => {
+    setLanguage('en')
+    setState({
+      gameId: 'g-hand-menu',
+      game: makeGameView({
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Alice', controlled: true }),
+          makePlayer({ playerId: 'p2', name: 'Bob' }),
+        ],
+      }),
+    })
+    const { container } = render(<GameMenu onSkip={vi.fn()} />)
+    const menu = openMenu(container)!
+    const item = menu.querySelector('[data-testid="game-menu-hand-popup"]')!
+    expect(item).not.toBeNull()
+    expect(item.textContent).toContain('Open hand popup')
+    fireEvent.click(item)
+    expect(getState().handPopupOpen).toBe(true)
+    expect(container.querySelector('[data-testid="game-menu"]')).toBeNull()
+  })
 })

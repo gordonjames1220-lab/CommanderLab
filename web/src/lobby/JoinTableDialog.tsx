@@ -10,6 +10,7 @@ import {
 } from './decks'
 import { loadDeckFromOnlineSource } from '../decks/onlineDeckService'
 import { getDeckStorage } from '../decks/storage'
+import { PROFILE_SYNCED_EVENT } from '../system/profileSync'
 import { setMyDeck, useStore } from '../state/store'
 import { requestDeckValidation } from './DeckIssuesDialog'
 import Icon from '../ui/Icon'
@@ -143,7 +144,7 @@ export default function JoinTableDialog({
 
   useEffect(() => {
     let cancelled = false
-    void (async () => {
+    const load = async () => {
       try {
         const mod = await import('../decks/storage')
         const v2 = await mod.getDeckStorage().list()
@@ -158,10 +159,20 @@ export default function JoinTableDialog({
         }
         const merged = [...byRef.values()]
         setAllDecks(merged)
-        if (!userPicked.current) setSelectedDeck(pickInitialDeck(rankDecksForTable(merged, profile), profile, currentDeck))
+        if (!userPicked.current) {
+          setSelectedDeck(pickInitialDeck(rankDecksForTable(merged, profile), profile, currentDeck))
+        } else {
+          setSelectedDeck((prev) => (prev ? merged.find((d) => sameDeck(d, prev)) ?? prev : prev))
+        }
       } catch {}
-    })()
-    return () => { cancelled = true }
+    }
+    void load()
+    const onSynced = () => { void load() }
+    window.addEventListener(PROFILE_SYNCED_EVENT, onSynced)
+    return () => {
+      cancelled = true
+      window.removeEventListener(PROFILE_SYNCED_EVENT, onSynced)
+    }
   }, [])
 
   const [password, setPassword] = useState(initialPassword ?? '')
@@ -229,11 +240,13 @@ export default function JoinTableDialog({
     e.preventDefault()
     setJoinError(null)
     if (!selectedDeck) return
-    const xmageDeck = prepareDeckForXMage(selectedDeck, table.deckType, table.gameType)
+    const latest = selectedDeck.id ? await getDeckStorage().get(selectedDeck.id).catch(() => null) : null
+    const freshDeck: JoinDeck = latest ?? selectedDeck
+    const xmageDeck = prepareDeckForXMage(freshDeck, table.deckType, table.gameType)
     const finalDeck = await requestDeckValidation(xmageDeck)
     if (!finalDeck) return
-    rememberDeckForFormat(profile, selectedDeck)
-    setMyDeck(selectedDeck)
+    rememberDeckForFormat(profile, freshDeck)
+    setMyDeck(freshDeck)
     try {
       await onJoin(table, finalDeck, password.trim() || undefined)
     } catch (err) {

@@ -2,7 +2,7 @@ import { cleanup, render, fireEvent } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PassMenu from './PassMenu'
 import { activeSkipOf, SKIPS, CANCEL_SKIP_ACTION } from './skips'
-import { reset, setState } from '../state/store'
+import { getState, reset, setState } from '../state/store'
 import { initSeatPhaseStops, toggleSeatStopInMap } from './seatPhaseStops'
 import { setLanguage } from '../i18n'
 import { makeGameView, makePlayer } from '../__fixtures__/gameViews'
@@ -114,5 +114,16 @@ describe('PassMenu', () => {
     expect(getByTestId('pass-target-myTurn').textContent).toBe('Stops: Bob UP (once)')
     expect(getByTestId('skip-myTurn').getAttribute('title')).toContain('Bob UP (once)')
     expect(getByTestId('pass-target-turn').textContent).toBe('To Bob UP')
+  })
+
+  it('offers a hand popup toggle option in PassMenu that toggles handPopupOpen and closes the menu', () => {
+    setLanguage('en')
+    const onCloseMenu = vi.fn()
+    const { getByTestId } = render(<PassMenu game={gameWith()} onSkip={() => {}} onCloseMenu={onCloseMenu} />)
+    const item = getByTestId('pass-menu-hand-popup')
+    expect(item.textContent).toContain('Open hand popup')
+    fireEvent.click(item)
+    expect(getState().handPopupOpen).toBe(true)
+    expect(onCloseMenu).toHaveBeenCalledTimes(1)
   })
 })

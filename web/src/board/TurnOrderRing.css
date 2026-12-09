@@ -224,10 +224,52 @@
    than it needs, so it degrades to the one thing that answers "who is
    playing" — the active seat alone. Clipping the active chip is not an
    option, it is the only chip carrying information. */
+@container strip (max-width: 540px) {
+  .turn-order-ring:not(.lane) {
+    padding: var(--sp-0h) var(--sp-1h);
+  }
+
+  .turn-order-ring:not(.lane) .tor-seats-flow,
+  .turn-order-ring:not(.lane) .tor-seat-group {
+    gap: var(--sp-1);
+  }
+
+  .turn-order-ring:not(.lane) .tor-seat {
+    padding: var(--sp-0h) var(--sp-1h);
+  }
+
+  .turn-order-ring:not(.lane) .tor-seat-name {
+    max-width: 64px;
+  }
+}
+
+@container strip (max-width: 400px) {
+  .turn-order-ring:not(.lane) .tor-active-badge {
+    display: none;
+  }
+
+  .turn-order-ring:not(.lane) .tor-seat {
+    gap: var(--sp-1);
+    padding: var(--sp-0h) var(--sp-1);
+  }
+
+  .turn-order-ring:not(.lane) .tor-seat-name {
+    max-width: 48px;
+  }
+}
+
 @container strip (max-width: 320px) {
   .turn-order-ring.lane .tor-seats-flow > .tor-seat-group:not([data-active-group]),
   .turn-order-ring.lane .tor-seats-flow .tor-arrow {
     display: none;
+  }
+
+  .turn-order-ring:not(.lane) .tor-seat-life {
+    display: none;
+  }
+
+  .turn-order-ring:not(.lane) .tor-seat-name {
+    max-width: 36px;
   }
 }
 

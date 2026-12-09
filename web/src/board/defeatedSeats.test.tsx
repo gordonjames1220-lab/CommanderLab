@@ -70,17 +70,19 @@ describe('asientos de jugadores eliminados', () => {
       expect(seat?.getAttribute('data-player-id')).toBe('p3')
     })
 
-    it('si los dos rivales de una fila caen, la fila entera se pliega', () => {
+    it('when two opponents fall, the remaining two active players stack top/bottom and defeated seats collapse in the top row', () => {
       const { container } = render(<PodBoard game={table({ p4: { hasLeft: true, life: 0 }, p3: { hasLeft: true, life: 0 } })} />)
-      expect(container.querySelector('.pod-row--top')?.classList.contains('pod-row--out')).toBe(true)
+      expect(container.querySelector('.pod-board')?.classList.contains('pod-board--bottom-full')).toBe(true)
       expect(container.querySelector('.pod-row--bottom')?.classList.contains('pod-row--out')).toBe(false)
       expect(container.querySelectorAll('.pod-row--top [data-testid="defeated-seat"]').length).toBe(2)
+      expect(zoneOf(container, 'p2')?.closest('.pod-row--top')).not.toBeNull()
     })
 
-    it('con el rival de abajo a la derecha derrotado la barra de mano cede su hueco', () => {
+    it('when one opponent falls leaving 3 active players, the local player spans the full lower row and the defeated seat collapses in the top row', () => {
       const { container } = render(<PodBoard game={table({ p2: { hasLeft: true, life: 0 } })} />)
-      expect(container.querySelector('.pod-board')?.classList.contains('pod-board--br-out')).toBe(true)
+      expect(container.querySelector('.pod-board')?.classList.contains('pod-board--bottom-full')).toBe(true)
       expect(container.querySelector('.pod-row--bottom')?.classList.contains('pod-row--out')).toBe(false)
+      expect(container.querySelectorAll('.pod-row--top [data-testid="defeated-seat"]').length).toBe(1)
     })
 
     it('mi propio asiento nunca se pliega, aunque yo esté eliminado', () => {

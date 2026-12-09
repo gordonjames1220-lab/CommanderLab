@@ -215,10 +215,14 @@ async function migrateIfNeeded(): Promise<void> {
   } catch {}
 }
 
+export interface DeckPutOptions {
+  preserveUpdatedAt?: boolean
+}
+
 export interface DeckStorage {
   list(): Promise<DeckV2[]>
   get(id: string): Promise<DeckV2 | null>
-  put(deck: DeckV2): Promise<void>
+  put(deck: DeckV2, opts?: DeckPutOptions): Promise<void>
   del(id: string): Promise<void>
   count(): Promise<number>
 }
@@ -233,7 +237,20 @@ function newestById(...sources: DeckV2[][]): DeckV2[] {
 }
 
 class IdbDeckStorage implements DeckStorage {
+  private pendingWrite: Promise<void> = Promise.resolve()
+
+  private serializeWrite(task: () => Promise<void>): Promise<void> {
+    const run = this.pendingWrite.then(task, task)
+    this.pendingWrite = run.catch(() => {})
+    return run
+  }
+
+  private async awaitPendingWrites(): Promise<void> {
+    await this.pendingWrite.catch(() => {})
+  }
+
   async list(): Promise<DeckV2[]> {
+    await this.awaitPendingWrites()
     await migrateIfNeeded()
     let fromIdb: DeckV2[] = []
     try {
@@ -242,6 +259,7 @@ class IdbDeckStorage implements DeckStorage {
     return newestById(fromIdb, lsList())
   }
   async get(id: string): Promise<DeckV2 | null> {
+    await this.awaitPendingWrites()
     await migrateIfNeeded()
     let fromIdb: DeckV2 | null = null
     try {
@@ -249,31 +267,50 @@ class IdbDeckStorage implements DeckStorage {
     } catch {}
     return newestById(fromIdb ? [fromIdb] : [], lsList().filter((d) => d.id === id))[0] ?? null
   }
-  async put(deck: DeckV2): Promise<void> {
-    await migrateIfNeeded()
-    const toSave = { ...deck, updatedAt: Date.now() }
-    if (!toSave.createdAt) toSave.createdAt = toSave.updatedAt
-    if (isIdbAvailable()) {
-      try {
-        await idbPut(toSave)
-        deckSyncBridge.onPut?.(toSave)
-        return
-      } catch {}
-    }
-    const all = lsList()
-    const idx = all.findIndex((d) => d.id === deck.id)
-    if (idx >= 0) all[idx] = toSave
-    else all.unshift(toSave)
-    lsSaveAll(all)
-    deckSyncBridge.onPut?.(toSave)
+  async put(deck: DeckV2, opts?: DeckPutOptions): Promise<void> {
+    return this.serializeWrite(async () => {
+      await migrateIfNeeded()
+      const preservedUpdatedAt =
+        opts?.preserveUpdatedAt && typeof deck.updatedAt === 'number' && Number.isFinite(deck.updatedAt) && deck.updatedAt > 0
+          ? deck.updatedAt
+          : Date.now()
+      const toSave = { ...deck, updatedAt: preservedUpdatedAt }
+      if (!toSave.createdAt) toSave.createdAt = toSave.updatedAt
+      if (isIdbAvailable()) {
+        try {
+          await idbPut(toSave)
+          // Prune any stale localStorage mirror of the same deck so sync callers
+          // (like getAllAvailableDecks) never read an outdated copy.
+          try {
+            const ls = lsList()
+            if (ls.some((d) => d.id === toSave.id)) {
+              lsSaveAll(ls.filter((d) => d.id !== toSave.id))
+            }
+          } catch {}
+          deckSyncBridge.onStoragePut?.(toSave)
+          deckSyncBridge.onPut?.(toSave)
+          return
+        } catch {}
+      }
+      const all = lsList()
+      const idx = all.findIndex((d) => d.id === deck.id)
+      if (idx >= 0) all[idx] = toSave
+      else all.unshift(toSave)
+      lsSaveAll(all)
+      deckSyncBridge.onStoragePut?.(toSave)
+      deckSyncBridge.onPut?.(toSave)
+    })
   }
   async del(id: string): Promise<void> {
-    if (isIdbAvailable()) {
-      try { await idbDelete(id) } catch {}
-    }
-    const all = lsList().filter((d) => d.id !== id)
-    try { lsSaveAll(all) } catch {}
-    deckSyncBridge.onDel?.(id)
+    return this.serializeWrite(async () => {
+      if (isIdbAvailable()) {
+        try { await idbDelete(id) } catch {}
+      }
+      const all = lsList().filter((d) => d.id !== id)
+      try { lsSaveAll(all) } catch {}
+      deckSyncBridge.onStorageDel?.(id)
+      deckSyncBridge.onDel?.(id)
+    })
   }
   async count(): Promise<number> {
     const all = await this.list()
@@ -289,11 +326,18 @@ class MemoryDeckStorage implements DeckStorage {
   async get(id: string): Promise<DeckV2 | null> {
     return this.map.get(id) ?? null
   }
-  async put(deck: DeckV2): Promise<void> {
-    this.map.set(deck.id, { ...deck, updatedAt: Date.now() })
+  async put(deck: DeckV2, opts?: DeckPutOptions): Promise<void> {
+    const updatedAt =
+      opts?.preserveUpdatedAt && typeof deck.updatedAt === 'number' && Number.isFinite(deck.updatedAt) && deck.updatedAt > 0
+        ? deck.updatedAt
+        : Date.now()
+    const toSave = { ...deck, updatedAt }
+    this.map.set(deck.id, toSave)
+    deckSyncBridge.onStoragePut?.(toSave)
   }
   async del(id: string): Promise<void> {
     this.map.delete(id)
+    deckSyncBridge.onStorageDel?.(id)
   }
   async count(): Promise<number> {
     return this.map.size

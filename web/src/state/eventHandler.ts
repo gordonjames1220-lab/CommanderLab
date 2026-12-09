@@ -181,7 +181,7 @@ function handleEvent(method: string, objectId: string | null, data: unknown, mes
         watchingTable: null,
         gameId: objectId ?? s.gameId,
         ...(switched && !switchedValid ? { switchedHandKey: null } : null),
-        ...(switchingGame ? { handHidden: false, podFocusedSeatId: null } : null),
+        ...(switchingGame ? { handHidden: false, handPopupOpen: false, podFocusedSeatId: null } : null),
         ...(recap ? { turnRecap: recap } : switchingGame || rollbackRestored ? { turnRecap: null } : null),
         ...(sameEntries(entered, s.enteredThisTurn) ? null : { enteredThisTurn: entered }),
         // Solo se limpia al consumir el rollback: un accept normal no debe tumbar

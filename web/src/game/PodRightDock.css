@@ -10,7 +10,7 @@
   max-width: 48vw;
   background: var(--ink-1);
   border-left: 1px solid var(--line-3);
-  z-index: 25;
+  z-index: 32;
 }
 
 .pod-right-dock,
@@ -37,7 +37,7 @@ html.fx-off .pod-right-dock *::after {
 }
 
 .pod-stack-panel {
-  width: clamp(240px, 21vw, 310px);
+  width: clamp(200px, 17vw, 270px);
 }
 
 .pod-stack-panel .stack-zone {

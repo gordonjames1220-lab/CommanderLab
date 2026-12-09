@@ -1,11 +1,12 @@
 import * as cmds from '../net/commands'
 import type { ProfileAppearance, ProfileLeaderboardEntry, ServerProfileSnapshot } from '../net/commands'
+import type { DeckJson } from '../net/types'
 import type { DeckV2 } from '../decks/types'
 import { getDeckStorage } from '../decks/storage'
 import { matchHistoryStore, type MatchRecord } from './matchHistory'
 import { deckSyncBridge, matchSyncBridge } from './syncBridge'
 import { getGateway } from '../state/gateway'
-import { loadConn, saveConn } from '../state/persistence'
+import { loadConn, saveActiveDeck, saveConn } from '../state/persistence'
 import { getState, setState } from '../state/state'
 
 export const PROFILE_SYNCED_EVENT = 'commanderlab:profile-synced'
@@ -149,10 +150,24 @@ async function applyCanonicalSnapshotToLocal(canonical: ServerProfileSnapshot, a
     for (const remote of serverDecks) {
       const existing = localById.get(remote.id)
       if (!existing || remote.updatedAt > existing.updatedAt) {
-        await storage.put(remote)
+        await storage.put(remote, { preserveUpdatedAt: true })
       }
     }
   })
+
+  if (allowDeleteMissingDecks) {
+    const currentActive = getState().myDeck as (DeckJson & { id?: string }) | null
+    if (currentActive) {
+      const matched = serverDecks.find((d) => (currentActive.id ? d.id === currentActive.id : d.name === currentActive.name))
+      if (matched) {
+        saveActiveDeck(matched)
+        setState({ myDeck: matched, sideboard: matched.sideboard ?? [] })
+      } else {
+        saveActiveDeck(null)
+        setState({ myDeck: null, sideboard: [] })
+      }
+    }
+  }
 
   const effectiveClearedAt = Math.max(loadStatsClearedAt(), canonical.statsClearedAt ?? 0)
   saveStatsClearedAt(effectiveClearedAt)
@@ -372,9 +387,29 @@ export async function fetchHttpProfileLeaderboard(wsHost: string, timeoutMs = 18
   }
 }
 
+export function syncActiveDeckOnPut(deck: DeckV2): void {
+  const current = getState().myDeck as (DeckJson & { id?: string }) | null
+  if (!current) return
+  const matches = current.id ? current.id === deck.id : current.name === deck.name
+  if (!matches) return
+  saveActiveDeck(deck)
+  setState({ myDeck: deck, sideboard: deck.sideboard ?? [] })
+}
+
+export function syncActiveDeckOnDelete(deckId: string): void {
+  const current = getState().myDeck as (DeckJson & { id?: string }) | null
+  if (!current) return
+  const matches = current.id ? current.id === deckId : current.name === deckId
+  if (!matches) return
+  saveActiveDeck(null)
+  setState({ myDeck: null, sideboard: [] })
+}
+
 export function initProfileSyncHooks(): void {
   deckSyncBridge.onPut = notifyDeckSaved
   deckSyncBridge.onDel = notifyDeckDeleted
+  deckSyncBridge.onStoragePut = syncActiveDeckOnPut
+  deckSyncBridge.onStorageDel = syncActiveDeckOnDelete
   matchSyncBridge.onAdd = notifyMatchAdded
   matchSyncBridge.onClear = notifyMatchesCleared
 }

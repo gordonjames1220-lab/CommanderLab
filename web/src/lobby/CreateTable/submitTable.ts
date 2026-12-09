@@ -4,6 +4,7 @@ import { DEFAULT_DECK, type Deck } from '../decks'
 import { requestDeckValidation } from '../DeckIssuesDialog'
 import type { useTranslation } from '../../i18n'
 import { prepareDeckForXMage } from '../../decks/deckNormalize'
+import { getDeckStorage } from '../../decks/storage'
 import { isLimitedDeckType } from '../../decks/formatRules'
 import {
   DEFAULT_TIME_LIMIT,
@@ -66,6 +67,17 @@ export interface SubmitTableIO {
 
 function discardTable(tableId: string) {
   void cmds.removeTable(tableId)
+}
+
+/** Resolves the latest persisted deck from storage by id so recent edits are never shadowed by a stale UI/store snapshot. */
+async function resolveLatestDeck(deck: Deck): Promise<Deck> {
+  if (!deck.id) return deck
+  try {
+    const stored = await getDeckStorage().get(deck.id)
+    return stored ?? deck
+  } catch {
+    return deck
+  }
 }
 
 /** The deck of a bot seat: its own choice, else the default bot deck, else mine, else the bundled one. */
@@ -190,7 +202,8 @@ async function submitTournament(f: SubmitTableForm, io: SubmitTableIO): Promise<
 
   let finalMyDeck: Deck | null = null
   if (!isDraftLimited && f.humanSeat && f.myDeck) {
-    const fixed = await validateDeck(prepareDeckForXMage(f.myDeck, deckType, gameType))
+    const freshMyDeck = await resolveLatestDeck(f.myDeck)
+    const fixed = await validateDeck(prepareDeckForXMage(freshMyDeck, deckType, gameType))
     if (!fixed) {
       setBusy(false)
       return
@@ -312,7 +325,8 @@ async function submitMatch(f: SubmitTableForm, io: SubmitTableIO): Promise<void>
   // Transformación invisible para Commander: XMage espera comandante en banquillo
   let finalMyDeck: Deck | null = null
   if (humanSeat && myDeck) {
-    const fixed = await validateDeck(prepareDeckForXMage(myDeck, deckType, gameType))
+    const freshMyDeck = await resolveLatestDeck(myDeck)
+    const fixed = await validateDeck(prepareDeckForXMage(freshMyDeck, deckType, gameType))
     if (!fixed) {
       setBusy(false)
       return
@@ -329,7 +343,8 @@ async function submitMatch(f: SubmitTableForm, io: SubmitTableIO): Promise<void>
         setBusy(false)
         return
       }
-      const fixed = await validateDeck(prepareDeckForXMage(base, deckType, gameType))
+      const freshBase = await resolveLatestDeck(base)
+      const fixed = await validateDeck(prepareDeckForXMage(freshBase, deckType, gameType))
       if (!fixed) {
         setBusy(false)
         return

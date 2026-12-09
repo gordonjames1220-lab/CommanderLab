@@ -290,4 +290,39 @@ describe('untimed createTable NONE default and fallback', () => {
     expect(vi.mocked(cmds.createTournamentTable).mock.calls[1][0]).toMatchObject({ timeLimit: 'MIN__90' })
     expect(handlers.onClose).toHaveBeenCalledOnce()
   })
+
+  it('resolves the latest edited deck from storage instead of submitting a stale form snapshot', async () => {
+    const { getDeckStorage } = await import('../../decks/storage')
+    const storage = getDeckStorage()
+    const editedDeck = {
+      id: 'deck-edited-1',
+      name: 'Edited Commander',
+      format: 'Commander' as const,
+      colors: [],
+      cards: [{ cardName: 'Mountain', setCode: 'M10', cardNumber: '238', amount: 99 }],
+      sideboard: [],
+      createdAt: 1000,
+      updatedAt: 2000,
+      source: 'custom' as const,
+    }
+    await storage.put(editedDeck)
+
+    const staleFormDeck = {
+      ...editedDeck,
+      cards: [
+        { cardName: 'Removed Card', setCode: 'M10', cardNumber: '1', amount: 1 },
+        { cardName: 'Mountain', setCode: 'M10', cardNumber: '238', amount: 98 },
+      ],
+    }
+
+    vi.mocked(cmds.createTable).mockResolvedValueOnce({ ok: true, data: { tableId: 't-fresh' } } as never)
+    vi.mocked(cmds.joinTable).mockResolvedValue({ ok: true } as never)
+
+    await submitCreateTable(form({ myDeck: staleFormDeck as never }), io())
+    expect(vi.mocked(cmds.joinTable)).toHaveBeenCalledTimes(1)
+    const sentDeck = vi.mocked(cmds.joinTable).mock.calls[0][0].deck!
+    expect(sentDeck.cards.some((c) => c.cardName === 'Removed Card')).toBe(false)
+    expect(sentDeck.cards).toEqual([{ cardName: 'Mountain', setCode: 'M10', cardNumber: '238', amount: 99 }])
+    await storage.del('deck-edited-1')
+  })
 })

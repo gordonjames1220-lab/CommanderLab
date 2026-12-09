@@ -11,6 +11,7 @@ import {
   useGame,
   useSettings,
   setSetting,
+  toggleHandPopupOpen,
   useStore,
 } from '../state/store'
 import { useFullscreen } from '../utils/fullscreen'
@@ -51,6 +52,7 @@ export default function GameMenu({ onSkip, podDrawers = null }: GameMenuProps = 
   const { t } = useTranslation()
   const game = useGame()
   const gameId = useStore((s) => s.gameId)
+  const handPopupOpen = useStore((s) => s.handPopupOpen)
   const seatPhaseStops = useStore((s) => s.seatPhaseStops)
   const settings = useSettings()
   const [open, setOpen] = useState(false)
@@ -182,6 +184,21 @@ export default function GameMenu({ onSkip, podDrawers = null }: GameMenuProps = 
                   )}
                 </MenuItem>
                 <div className="game-menu-divider" />
+              </>
+            )}
+            {!!me && (
+              <>
+                <MenuItem
+                  selected={handPopupOpen}
+                  data-testid="game-menu-hand-popup"
+                  onClick={() => {
+                    toggleHandPopupOpen()
+                    close()
+                  }}
+                >
+                  <Icon name="hand" size={13} /> {t('game', handPopupOpen ? 'hand_popup_close' : 'hand_popup_open')}
+                </MenuItem>
+                {!onSkip && <div className="game-menu-divider" />}
               </>
             )}
             {!!me && !!onSkip && (

@@ -24,12 +24,14 @@
   display: flex;
   align-items: center;
   gap: var(--sp-0h);
+  flex-shrink: 0;
 }
 
 .phase-sep {
   color: var(--veil-4);
   font-size: var(--fs-2xs);
   margin: 0 var(--sp-1);
+  flex-shrink: 0;
   user-select: none;
 }
 
@@ -39,6 +41,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   padding: var(--sp-1) var(--sp-1h);
   min-width: 24px;
   min-height: 28px;
@@ -193,7 +196,7 @@ html.fx-off .phase-name {
   animation: none !important;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1380px) {
   .phase-name {
     display: none;
   }

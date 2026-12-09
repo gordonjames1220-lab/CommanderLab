@@ -739,3 +739,27 @@ describe('DeckBuilder · the editor on a phone', () => {
     expect(document.querySelector('.deck-import-textarea')).not.toBeNull()
   })
 })
+
+describe('DeckBuilder · flush before close', () => {
+  afterEach(() => {
+    cleanup()
+    mocks.put.mockReset().mockResolvedValue(undefined)
+  })
+
+  it('awaits pending storage.put before invoking onClose so Lobby/CreateTable never read stale data', async () => {
+    let resolvePut!: () => void
+    mocks.put.mockImplementationOnce(() => new Promise<void>((res) => { resolvePut = res }))
+    const onClose = vi.fn()
+    render(<DeckBuilder deckId="d1" onClose={onClose} />)
+    const input = await screen.findByDisplayValue('Mazo Original')
+
+    fireEvent.change(input, { target: { value: 'Mazo Editado' } })
+    fireEvent.click(document.querySelector('[data-testid="builder-done"]')!)
+
+    await waitFor(() => expect(mocks.put).toHaveBeenCalledOnce())
+    expect(onClose).not.toHaveBeenCalled()
+
+    resolvePut()
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+  })
+})

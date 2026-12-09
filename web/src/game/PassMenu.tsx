@@ -3,7 +3,7 @@ import * as cmds from '../net/commands'
 import { menuKeyDown, useMenuFocus } from '../ui/anchoredPanel'
 import MenuItem from '../ui/MenuItem'
 import Checkbox from '../ui/Checkbox'
-import { useSettings, setSetting, useStore } from '../state/store'
+import { useSettings, setSetting, toggleHandPopupOpen, useStore } from '../state/store'
 import type { GameView } from '../net/types'
 import { useTranslation } from '../i18n'
 import { CANCEL_SKIP_ACTION, CANCEL_SKIP_SHORTCUT, SKIPS, activeSkipOf } from './skips'
@@ -13,14 +13,16 @@ import './PassMenu.css'
 interface PassMenuProps {
   game: GameView | null
   onSkip: (action: string) => void
+  onCloseMenu?: () => void
   focusFirst?: boolean
 }
 
-export default function PassMenu({ game, onSkip, focusFirst = false }: PassMenuProps) {
+export default function PassMenu({ game, onSkip, onCloseMenu, focusFirst = false }: PassMenuProps) {
   const { t } = useTranslation()
   const settings = useSettings()
   const gameId = useStore((s) => s.gameId)
   const seatPhaseStops = useStore((s) => s.seatPhaseStops)
+  const handPopupOpen = useStore((s) => s.handPopupOpen)
   const me = game?.players?.find((p) => p.controlled)
   const activeSkip = activeSkipOf(me)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -92,6 +94,25 @@ export default function PassMenu({ game, onSkip, focusFirst = false }: PassMenuP
         title={t('game', 'smart_stops_hint')}
         data-testid="smart-stops-toggle"
       />
+      {!!me && (
+        <>
+          <div className="pass-menu-divider" />
+          <MenuItem
+            role="menuitem"
+            icon="hand"
+            selected={handPopupOpen}
+            className="pass-menu-action"
+            data-testid="pass-menu-hand-popup"
+            title={t('game', handPopupOpen ? 'hand_popup_close' : 'hand_popup_open')}
+            onClick={() => {
+              toggleHandPopupOpen()
+              onCloseMenu?.()
+            }}
+          >
+            <span>{t('game', handPopupOpen ? 'hand_popup_close' : 'hand_popup_open')}</span>
+          </MenuItem>
+        </>
+      )}
     </div>
   )
 }

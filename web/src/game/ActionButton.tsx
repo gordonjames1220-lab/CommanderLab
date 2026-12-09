@@ -232,6 +232,7 @@ export default function ActionButton({
         <PassMenu
           game={game}
           focusFirst={menuByKey}
+          onCloseMenu={() => setMenuOpen(false)}
           onSkip={(action) => {
             setMenuOpen(false)
             onSkip(action)

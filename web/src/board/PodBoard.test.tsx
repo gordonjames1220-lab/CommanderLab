@@ -1075,7 +1075,8 @@ describe('PodBoard', () => {
     expect(threeView.container.querySelector('.pod-board')?.classList.contains('pod-board--bottom-full')).toBe(true)
     threeView.unmount()
 
-    // 4-player pod with 1 eliminated player still has 3 active players -> preserves clockwise order
+    // 4-player pod with 1 eliminated player drops to 3 active players ->
+    // local player occupies full lower half (br=undefined) and two active opponents split upper half clockwise
     const threeAliveOfFour = makeGameView({
       activePlayerId: 'p-alice',
       players: [
@@ -1086,10 +1087,52 @@ describe('PodBoard', () => {
       ],
     })
     expect(podQuadrantOrder(threeAliveOfFour.players).map((p) => p?.playerId)).toEqual([
-      'p-bob',
       'p-carol',
-      'p-alice',
       'p-dave',
+      'p-alice',
+      undefined,
+    ])
+    const threeAliveView = render(<PodBoard game={threeAliveOfFour} />)
+    expect(threeAliveView.container.querySelector('.pod-board')?.classList.contains('pod-board--bottom-full')).toBe(true)
+    expect(threeAliveView.getByTestId('pod-quadrant-p-carol').getAttribute('data-quadrant-row')).toBe('top')
+    expect(threeAliveView.getByTestId('pod-quadrant-p-dave').getAttribute('data-quadrant-row')).toBe('top')
+    expect(threeAliveView.getByTestId('pod-quadrant-p-alice').getAttribute('data-quadrant-row')).toBe('bottom')
+    expect(threeAliveView.getByTestId('pod-quadrant-p-bob').getAttribute('data-quadrant-row')).toBe('top')
+    threeAliveView.unmount()
+
+    // Relative 3-player layout holds for any other viewing player (e.g. Carol viewing when Bob is out):
+    // Carol -> Dave -> Alice clockwise -> BL=Carol, TL=Dave, TR=Alice
+    const threeAliveCarolView = makeGameView({
+      activePlayerId: 'p-alice',
+      players: [
+        makePlayer({ playerId: 'p-bob', name: 'Bob', hasLeft: true, life: 0, commandList: [] }),
+        makePlayer({ playerId: 'p-alice', name: 'Alice', isActive: true, commandList: [] }),
+        makePlayer({ playerId: 'p-dave', name: 'Dave', commandList: [] }),
+        makePlayer({ playerId: 'p-carol', name: 'Carol', controlled: true, commandList: [] }),
+      ],
+    })
+    expect(podQuadrantOrder(threeAliveCarolView.players).map((p) => p?.playerId)).toEqual([
+      'p-dave',
+      'p-alice',
+      'p-carol',
+      undefined,
+    ])
+
+    // Spectator view with 3 active of 4 players also uses full lower row + 2 upper opponents in turn order
+    const threeAliveSpectator = makeGameView({
+      activePlayerId: 'p-alice',
+      players: [
+        makePlayer({ playerId: 'p-bob', name: 'Bob', hasLeft: true, life: 0, commandList: [] }),
+        makePlayer({ playerId: 'p-alice', name: 'Alice', isActive: true, commandList: [] }),
+        makePlayer({ playerId: 'p-dave', name: 'Dave', commandList: [] }),
+        makePlayer({ playerId: 'p-carol', name: 'Carol', commandList: [] }),
+      ],
+    })
+    expect(podQuadrantOrder(threeAliveSpectator.players).map((p) => p?.playerId)).toEqual([
+      'p-dave',
+      'p-alice',
+      'p-carol',
+      undefined,
     ])
   })
 

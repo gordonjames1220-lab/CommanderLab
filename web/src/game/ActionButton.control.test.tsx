@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import ActionButton from './ActionButton'
@@ -154,5 +156,34 @@ describe('ActionButton con prioridad controlada', () => {
     )
     expect(getByTestId('action-pass-target').textContent).toBe('Stops at Alice BC (once)')
     expect(getByRole('button', { name: /Pass Priority/ }).getAttribute('title')).toContain('will stop at Alice BC (once)')
+  })
+
+  it('layers Resolve/Action dock above expanding/hovering lands while keeping the divider menu above the dock', () => {
+    const zIndexOf = (css: string, selectorRe: RegExp): number => {
+      const m = selectorRe.exec(css)
+      expect(m).not.toBeNull()
+      const z = /z-index:\s*(\d+)/.exec(m![0])
+      expect(z).not.toBeNull()
+      return Number(z![1])
+    }
+    const dockCss = readFileSync(join(process.cwd(), 'src/game/GameDock.css'), 'utf8')
+    const actionCss = readFileSync(join(process.cwd(), 'src/game/ActionButton.css'), 'utf8')
+    const boardZoneCss = readFileSync(join(process.cwd(), 'src/board/BoardZone.css'), 'utf8')
+    const cardSlotCss = readFileSync(join(process.cwd(), 'src/board/CardSlot.css'), 'utf8')
+    const shellCss = readFileSync(join(process.cwd(), 'src/board/BoardShell.css'), 'utf8')
+    const podDockCss = readFileSync(join(process.cwd(), 'src/game/PodRightDock.css'), 'utf8')
+
+    const dockZ = zIndexOf(dockCss, /\.game-dock\s*\{[^}]*\}/)
+    const actionZ = zIndexOf(actionCss, /\.action-button-container\s*\{[^}]*\}/)
+    const podDockZ = zIndexOf(podDockCss, /\.pod-right-dock\s*\{[^}]*\}/)
+    const landSpreadZ = zIndexOf(boardZoneCss, /\.stack-group\[data-spread\]\s*\{[^}]*\}/)
+    const cardHoverZ = zIndexOf(cardSlotCss, /\.card-slot\.clickable:hover\s*\{[^}]*\}/)
+    const dividerStripZ = zIndexOf(shellCss, /\.board-shell-divider\.has-strip\s*\{[^}]*\}/)
+
+    expect(dockZ).toBeGreaterThan(landSpreadZ)
+    expect(dockZ).toBeGreaterThan(cardHoverZ)
+    expect(actionZ).toBeGreaterThan(landSpreadZ)
+    expect(podDockZ).toBeGreaterThan(landSpreadZ)
+    expect(dividerStripZ).toBeGreaterThan(dockZ)
   })
 })

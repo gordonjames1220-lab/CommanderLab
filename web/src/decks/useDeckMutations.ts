@@ -70,6 +70,25 @@ function adoptedCommandersOf(commanders?: DeckCard[]) {
   }
 }
 
+/** Reconciles commander/partner/cover/commanders fields after mainboard card edits so removed cards cannot linger. */
+function reconcileDeckReferences(deck: DeckV2, nextCards: DeckCard[]): DeckV2 {
+  const inMain = new Set(nextCards.map(deckCardKey))
+  const validCommander = deck.commanderCard && inMain.has(deckCardKey(deck.commanderCard)) ? deck.commanderCard : undefined
+  const validPartner = deck.partnerCard && inMain.has(deckCardKey(deck.partnerCard)) ? deck.partnerCard : undefined
+  const commanderCard = validCommander ?? validPartner
+  const partnerCard = validCommander ? validPartner : undefined
+  const coverCard = deck.coverCard && inMain.has(deckCardKey(deck.coverCard)) ? deck.coverCard : nextCards[0]
+  const cleanDeck = deck as DeckV2 & { commanders?: DeckCard[] }
+  const { commanders: _legacyCommanders, ...rest } = cleanDeck
+  return {
+    ...rest,
+    cards: nextCards,
+    commanderCard,
+    partnerCard,
+    coverCard,
+  }
+}
+
 /** Todos los handlers de mutación del mazo (añadir/mover/inc/dec/borrar/importar/imprenta/tierras). */
 export function useDeckMutations(deps: Deps) {
   const {
@@ -127,7 +146,7 @@ export function useDeckMutations(deps: Deps) {
     } else {
       const [nextCards, nextSide] = moveOneBetween(deck.cards, deck.sideboard, k)
       if (nextCards === deck.cards) return
-      const after = { ...deck, cards: nextCards, sideboard: nextSide }
+      const after = reconcileDeckReferences({ ...deck, sideboard: nextSide }, nextCards)
       schedulePersist(editPiles(deck, after, (sp) => takeCopies(sp, k, from ?? largestPile(sp, k) ?? UNSORTED, 1)))
     }
   }
@@ -296,7 +315,7 @@ export function useDeckMutations(deps: Deps) {
     }
     const cards = decrementInList(deck.cards, key)
     if (cards === deck.cards) return
-    const after = { ...deck, cards }
+    const after = reconcileDeckReferences(deck, cards)
     schedulePersist(pileId ? editPiles(deck, after, (sp) => takeCopies(sp, key, pileId, 1)) : after)
   }
 
@@ -306,7 +325,8 @@ export function useDeckMutations(deps: Deps) {
     if (isSide) {
       schedulePersist({ ...deck, sideboard: removeFromList(deck.sideboard, key) })
     } else {
-      schedulePersist({ ...deck, cards: removeFromList(deck.cards, key) })
+      const cards = removeFromList(deck.cards, key)
+      schedulePersist(reconcileDeckReferences(deck, cards))
     }
   }
 
@@ -414,13 +434,13 @@ export function useDeckMutations(deps: Deps) {
       }
       return [c]
     })
-    schedulePersist({ ...deck, cards: nextCards })
+    schedulePersist(reconcileDeckReferences(deck, nextCards))
   }
 
   const handleApplySuggestedLands = (suggested: SuggestedLand[]) => {
     if (!deck) return
     const nextCards = replaceBasicLands(deck.cards, suggested)
-    schedulePersist({ ...deck, cards: nextCards, coverCard: deck.coverCard ?? nextCards[0] })
+    schedulePersist(reconcileDeckReferences(deck, nextCards))
   }
 
   const handleChangePrinting = (card: DeckCard) => {
