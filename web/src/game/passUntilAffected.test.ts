@@ -30,6 +30,7 @@ function oppTurnGame(overrides: Record<string, unknown> = {}) {
     isActive: true,
     hasPriority: false,
   })
+  const extraPlayers = (overrides.extraPlayers as ReturnType<typeof makePlayer>[] | undefined) ?? []
   return makeGameView({
     myPlayerId: 'p1',
     turn: 4,
@@ -37,7 +38,7 @@ function oppTurnGame(overrides: Record<string, unknown> = {}) {
     step: 'PRECOMBAT_MAIN',
     activePlayerId: 'p2',
     activePlayerName: 'Bob',
-    players: [me, opp],
+    players: [me, opp, ...extraPlayers],
     ...(overrides.gameFields as Record<string, unknown> | undefined),
   })
 }
@@ -60,7 +61,7 @@ describe('Pass Until Affected', () => {
     reset()
   })
 
-  it('auto-passes empty/unremarkable opponent windows even with instants in hand or smartStops off', () => {
+  it('auto-passes routine opponent windows even with instants in hand or smartStops off', () => {
     const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockResolvedValue({ type: 'result', action: 'sendPlayerBoolean', ok: true })
     const game = oppTurnGame({
       gameFields: {
@@ -84,56 +85,149 @@ describe('Pass Until Affected', () => {
     expect(getState().passUntilAffected).toBe(true)
   })
 
-  it('stops and returns priority on any spell (including non-targeted boardwipes) or non-mana stack ability', () => {
+  it('keeps passing routine opponent spells, self-buffs, mana abilities, and spells targeting other opponents', () => {
     const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockResolvedValue({ type: 'result', action: 'sendPlayerBoolean', ok: true })
-    setState({ passUntilAffected: true })
-
-    // Non-targeted boardwipe (Wrath of God)
-    const boardwipe = oppTurnGame({
-      gameFields: {
-        stack: {
-          'wrath-1': makeCard({ id: 'wrath-1', name: 'Wrath of God', isAbility: false }),
-        },
+    const carol = makePlayer({
+      playerId: 'p3',
+      name: 'Carol',
+      battlefield: {
+        'opp3-crit': makePermanent({ id: 'opp3-crit', controllerId: 'p3', name: 'Runeclaw Bear' }),
       },
     })
-    selectWindow(boardwipe)
-    expect(passSpy).not.toHaveBeenCalled()
-    expect(getState().passUntilAffected).toBe(false)
 
-    // Re-arm and test non-mana ability on the stack
-    setState({ passUntilAffected: true })
-    const trigger = oppTurnGame({
-      gameFields: {
-        stack: {
-          'trig-1': makeCard({ id: 'trig-1', name: 'Triggered Ability: Destroy target artifact', isAbility: true }),
-        },
-      },
-    })
-    selectWindow(trigger)
-    expect(passSpy).not.toHaveBeenCalled()
-    expect(getState().passUntilAffected).toBe(false)
+    const routineCards = [
+      makeCard({ id: 's-1', name: 'Grizzly Bears', controllerId: 'p2', cardTypes: ['CREATURE'], rules: [] }),
+      makeCard({ id: 's-2', name: 'Opt', controllerId: 'p2', cardTypes: ['INSTANT'], rules: ['Scry 1. <i>(Look at the top card of your library.)</i> <br>Draw a card.'] }),
+      makeCard({ id: 's-3', name: 'Cultivate', controllerId: 'p2', cardTypes: ['SORCERY'], rules: ['Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.'] }),
+      makeCard({ id: 's-4', name: 'Lightning Bolt', controllerId: 'p2', cardTypes: ['INSTANT'], targets: ['p3'], rules: ['{this} deals 3 damage to any target.'] }),
+      makeCard({ id: 's-5', name: 'Path to Exile', controllerId: 'p2', cardTypes: ['INSTANT'], targets: ['opp3-crit'], rules: ['Exile target creature. Its controller may search their library for a basic land card.'] }),
+      makeCard({ id: 's-6', name: 'Cyclonic Rift', controllerId: 'p2', cardTypes: ['INSTANT'], targets: ['opp3-crit'], rules: ['Return target nonland permanent you don\'t control to its owner\'s hand.', 'Overload {6}{U} <i>(You may cast this spell for its overload cost.)</i>'] }),
+      makeCard({ id: 's-7', name: 'Heroic Intervention', controllerId: 'p2', cardTypes: ['INSTANT'], rules: ['Permanents you control gain hexproof and indestructible until end of turn.'] }),
+      makeCard({ id: 's-8', name: 'Crypt Ghast', controllerId: 'p2', cardTypes: ['CREATURE'], rules: ['Extort <i>(Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)</i>', 'Whenever you tap a Swamp for mana, add an additional {B}.'] }),
+      makeCard({ id: 's-9', name: 'Ability', controllerId: 'p2', abilityType: 'TRIGGERED_NONMANA', mageObjectType: 'ABILITY_STACK_FROM_CARD', rules: ['When Solemn Simulacrum enters, you may search your library for a basic land card.'] }),
+      makeCard({ id: 's-10', name: 'Ability', controllerId: 'p2', abilityType: 'ACTIVATED_NONMANA', mageObjectType: 'ABILITY_STACK_FROM_CARD', targets: ['opp3-crit'], rules: ['Target creature an opponent controls can\'t block this turn.'] }),
+      makeCard({ id: 's-11', name: '{T}: Add {G}', isAbility: true, abilityType: 'MANA', controllerId: 'p2' }),
+    ]
 
-    // Hypothetical pure mana ability does not falsely trigger a stop
     setState({ passUntilAffected: true })
-    const manaOnly = oppTurnGame({
-      gameFields: {
-        stack: {
-          'mana-1': makeCard({ id: 'mana-1', name: '{T}: Add {G}', isAbility: true }),
+    routineCards.forEach((card, idx) => {
+      const game = oppTurnGame({
+        extraPlayers: [carol],
+        gameFields: {
+          stack: { [card.id ?? `s-${idx}`]: card },
         },
-      },
+      })
+      selectWindow(game)
+      expect(getState().passUntilAffected).toBe(true)
     })
-    selectWindow(manaOnly)
-    expect(passSpy).toHaveBeenCalledWith(false, 'g-affected')
-    expect(getState().passUntilAffected).toBe(true)
+    expect(passSpy).toHaveBeenCalledTimes(routineCards.length)
   })
 
-  it('stops when combat declares attackers against local player/planeswalkers or blockers are needed, ignoring attacks at other opponents', () => {
+  it('breaks when (1) a spell or ability targets the local player or any permanent/zone they control or own', () => {
+    const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockResolvedValue({ type: 'result', action: 'sendPlayerBoolean', ok: true })
+    const myCrit = makePermanent({ id: 'my-crit', controllerId: 'p1', name: 'Elvish Mystic' })
+    const stolenOwnedCrit = makePermanent({ id: 'my-stolen', controllerId: 'p2', nameOwner: 'Alice', controlledByOwner: false, name: 'Llanowar Elves' })
+    const myGyCard = makeCard({ id: 'my-gy-1', name: 'Snapcaster Mage' })
+    const myExileCard = makeCard({ id: 'my-ex-1', name: 'Squee, the Immortal' })
+    const myCmdCard = makeCard({ id: 'my-cmd-1', name: 'Atraxa, Praetors\' Voice' })
+    const myStackSpell = makeCard({ id: 'my-spell-1', controllerId: 'p1', controllerName: 'Alice', name: 'Lightning Bolt', cardTypes: ['INSTANT'] })
+
+    const baseOverrides = {
+      meFlags: {
+        battlefield: { 'my-crit': myCrit },
+        graveyard: { 'my-gy-1': myGyCard },
+        exile: { 'my-ex-1': myExileCard },
+        commandList: [myCmdCard],
+      },
+      extraPlayers: [
+        makePlayer({
+          playerId: 'p3',
+          name: 'Carol',
+          battlefield: { 'my-stolen': stolenOwnedCrit },
+        }),
+      ],
+    }
+
+    const targetingCases = [
+      makeCard({ id: 't-player', name: 'Lightning Bolt', controllerId: 'p2', targets: ['p1'], rules: ['{this} deals 3 damage to any target.'] }),
+      makeCard({ id: 't-perm', name: 'Path to Exile', controllerId: 'p2', targets: ['my-crit'], rules: ['Exile target creature.'] }),
+      makeCard({ id: 't-owned', name: 'Unsummon', controllerId: 'p2', targets: ['my-stolen'], rules: ['Return target creature to its owner\'s hand.'] }),
+      makeCard({ id: 't-gy', name: 'Ability', controllerId: 'p2', abilityType: 'ACTIVATED_NONMANA', mageObjectType: 'ABILITY_STACK_FROM_CARD', targets: ['my-gy-1'], rules: ['Exile target card from a graveyard.'] }),
+      makeCard({ id: 't-exile', name: 'Pull from Eternity', controllerId: 'p2', targets: ['my-ex-1'], rules: ['Put target face-up exiled card into its owner\'s graveyard.'] }),
+      makeCard({ id: 't-cmd', name: 'Ability', controllerId: 'p2', targets: ['my-cmd-1'], rules: ['Put target commander into its owner\'s hand.'] }),
+      makeCard({ id: 't-stack', name: 'Counterspell', controllerId: 'p2', targets: ['my-spell-1'], rules: ['Counter target spell.'] }),
+      makeCard({
+        id: 't-icon-fallback',
+        name: 'Gitaxian Probe',
+        controllerId: 'p2',
+        targets: [],
+        cardIcons: [{ cardIconType: 'OTHER_HAS_TARGETS', text: 'T-1', hint: 'Has 1 target(s):<br><br>Alice' }],
+        rules: ['Look at target player\'s hand. Draw a card.'],
+      }),
+    ]
+
+    for (const card of targetingCases) {
+      setState({ passUntilAffected: true })
+      const stack: Record<string, typeof card> = { [card.id!]: card }
+      if (card.id === 't-stack') stack['my-spell-1'] = myStackSpell
+      selectWindow(oppTurnGame({ ...baseOverrides, gameFields: { stack } }))
+      expect(getState().passUntilAffected).toBe(false)
+    }
+    expect(passSpy).not.toHaveBeenCalled()
+  })
+
+  it('breaks when (2) a boardwipe or mass/global spell/ability affects permanents, creatures, lands, life, or boards', () => {
+    const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockResolvedValue({ type: 'result', action: 'sendPlayerBoolean', ok: true })
+
+    const massCases = [
+      makeCard({ id: 'm-1', name: 'Wrath of God', controllerId: 'p2', cardTypes: ['SORCERY'], rules: ['Destroy all creatures. They can\'t be regenerated.'] }),
+      makeCard({ id: 'm-2', name: 'Wrath of God', controllerId: 'p2', isAbility: false }),
+      makeCard({ id: 'm-3', name: 'Farewell', controllerId: 'p2', cardTypes: ['SORCERY'], rules: ['Choose one or more —', '• Exile all artifacts.', '• Exile all creatures.'] }),
+      makeCard({ id: 'm-4', name: 'Armageddon', controllerId: 'p2', cardTypes: ['SORCERY'], rules: ['Destroy all lands.'] }),
+      makeCard({ id: 'm-5', name: 'Blasphemous Act', controllerId: 'p2', cardTypes: ['SORCERY'], rules: ['{this} deals 13 damage to each creature.'] }),
+      makeCard({ id: 'm-6', name: 'Toxic Deluge', controllerId: 'p2', cardTypes: ['SORCERY'], rules: ['All creatures get -X/-X until end of turn.'] }),
+      makeCard({ id: 'm-7', name: 'Cyclonic Rift', controllerId: 'p2', cardTypes: ['INSTANT'], targets: null as unknown as string[], rules: ['Return target nonland permanent you don\'t control to its owner\'s hand.', 'Overload {6}{U} <i>(You may cast this spell for its overload cost.)</i>'] }),
+      makeCard({ id: 'm-8', name: 'Wheel of Fortune', controllerId: 'p2', cardTypes: ['SORCERY'], rules: ['Each player discards their hand, then draws seven cards.'] }),
+      makeCard({ id: 'm-9', name: 'Ability', controllerId: 'p2', abilityType: 'TRIGGERED_NONMANA', mageObjectType: 'ABILITY_STACK_FROM_CARD', rules: ['When Rest in Peace enters, exile all graveyards.'] }),
+      makeCard({ id: 'm-10', name: 'Repay in Kind', controllerId: 'p2', cardTypes: ['SORCERY'], rules: ['Each player\'s life total becomes the lowest life total among all players.'] }),
+    ]
+
+    for (const card of massCases) {
+      setState({ passUntilAffected: true })
+      selectWindow(oppTurnGame({ gameFields: { stack: { [card.id!]: card } } }))
+      expect(getState().passUntilAffected).toBe(false)
+    }
+    expect(passSpy).not.toHaveBeenCalled()
+  })
+
+  it('breaks when (3) combat declares attackers against local player, planeswalkers, or battles, or blockers can be declared', () => {
     const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockResolvedValue({ type: 'result', action: 'sendPlayerBoolean', ok: true })
     const pw = makePermanent({ id: 'pw-1', controllerId: 'p1', name: 'Jace, the Mind Sculptor', cardTypes: ['PLANESWALKER'] })
+    const myBattle = makePermanent({ id: 'bat-1', controllerId: 'p1', name: 'Invasion of Zendikar', cardTypes: ['BATTLE'] })
+    const protectedBattle = makePermanent({
+      id: 'bat-2',
+      controllerId: 'p2',
+      name: 'Invasion of Gobakhan',
+      cardTypes: ['BATTLE'],
+      rules: ["Protected by <font color='#20B2AA'>Alice</font>"],
+    })
     const opp3 = makePlayer({ playerId: 'p3', name: 'Carol' })
     const makePodView = (combatGroups: unknown[], step = 'DECLARE_ATTACKERS') => {
-      const me = makePlayer({ playerId: 'p1', name: 'Alice', controlled: true, isActive: false, hasPriority: true, battlefield: { 'pw-1': pw } })
-      const opp2 = makePlayer({ playerId: 'p2', name: 'Bob', isActive: true, hasPriority: false })
+      const me = makePlayer({
+        playerId: 'p1',
+        name: 'Alice',
+        controlled: true,
+        isActive: false,
+        hasPriority: true,
+        battlefield: { 'pw-1': pw, 'bat-1': myBattle },
+      })
+      const opp2 = makePlayer({
+        playerId: 'p2',
+        name: 'Bob',
+        isActive: true,
+        hasPriority: false,
+        battlefield: { 'bat-2': protectedBattle },
+      })
       return makeGameView({
         myPlayerId: 'p1',
         turn: 5,
@@ -145,24 +239,37 @@ describe('Pass Until Affected', () => {
       })
     }
 
-    // Bob attacking Carol in 3-player Commander: keeps passing
-    setState({ passUntilAffected: true })
-    selectWindow(makePodView([{ attackers: ['atk-1'], defenders: ['p3'], blockers: [] }]))
+    // Bob attacking Carol in 3-player pod (including DECLARE_BLOCKERS with no selectable blockers): keeps passing
+    setState({ passUntilAffected: true, combat: { mode: 'block', selectable: [], special: false, chosen: [] } })
+    selectWindow(makePodView([{ attackers: ['atk-1'], defenders: ['p3'], blockers: [] }], 'DECLARE_BLOCKERS'))
     expect(passSpy).toHaveBeenCalledTimes(1)
     expect(getState().passUntilAffected).toBe(true)
 
     // Bob attacking my planeswalker: stops and disarms
+    setState({ combat: null })
     selectWindow(makePodView([{ attackers: ['atk-1'], defenders: ['pw-1'], blockers: [] }]))
     expect(passSpy).toHaveBeenCalledTimes(1)
     expect(getState().passUntilAffected).toBe(false)
 
-    // Re-arm -> Bob attacking local player directly: stops
+    // Bob attacking battle I control: stops
+    setState({ passUntilAffected: true })
+    selectWindow(makePodView([{ attackers: ['atk-1'], defenders: ['bat-1'], blockers: [] }]))
+    expect(passSpy).toHaveBeenCalledTimes(1)
+    expect(getState().passUntilAffected).toBe(false)
+
+    // Bob attacking battle I protect: stops
+    setState({ passUntilAffected: true })
+    selectWindow(makePodView([{ attackers: ['atk-1'], defenders: ['bat-2'], blockers: [] }]))
+    expect(passSpy).toHaveBeenCalledTimes(1)
+    expect(getState().passUntilAffected).toBe(false)
+
+    // Bob attacking local player directly: stops
     setState({ passUntilAffected: true })
     selectWindow(makePodView([{ attackers: ['atk-1'], defenders: ['p1'], blockers: [] }]))
     expect(passSpy).toHaveBeenCalledTimes(1)
     expect(getState().passUntilAffected).toBe(false)
 
-    // Re-arm -> Declare blockers prompt: stops
+    // Declare blockers prompt with selectable blockers: stops
     setState({
       passUntilAffected: true,
       combat: { mode: 'block', selectable: ['blk-1'], special: false, chosen: [] },
@@ -172,7 +279,47 @@ describe('Pass Until Affected', () => {
     expect(getState().passUntilAffected).toBe(false)
   })
 
-  it('stops on choice/target/modal prompts, local turn, and armed once/locked seat phase stops', () => {
+  it('breaks when (4) a spell/ability deals damage/life loss/poison to local player or alters/restricts their permanents/spells', () => {
+    const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockResolvedValue({ type: 'result', action: 'sendPlayerBoolean', ok: true })
+
+    const affectCases = [
+      makeCard({ id: 'a-1', name: 'Exsanguinate', controllerId: 'p2', cardTypes: ['SORCERY'], rules: ['Each opponent loses X life. You gain life equal to the life lost this way.'] }),
+      makeCard({ id: 'a-2', name: 'Impact Tremors', controllerId: 'p2', abilityType: 'TRIGGERED_NONMANA', mageObjectType: 'ABILITY_STACK_FROM_CARD', rules: ['Whenever a creature you control enters, {this} deals 1 damage to each opponent.'] }),
+      makeCard({ id: 'a-3', name: 'Vraska\'s Fall', controllerId: 'p2', cardTypes: ['INSTANT'], rules: ['Each opponent sacrifices a creature or planeswalker and gets a poison counter.'] }),
+      makeCard({ id: 'a-4', name: 'Silence', controllerId: 'p2', cardTypes: ['INSTANT'], rules: ['Your opponents can\'t cast spells this turn.'] }),
+      makeCard({ id: 'a-5', name: 'Rule of Law', controllerId: 'p2', cardTypes: ['ENCHANTMENT'], rules: ['Each player can\'t cast more than one spell each turn.'] }),
+      makeCard({ id: 'a-6', name: 'Thalia, Guardian of Thraben', controllerId: 'p2', cardTypes: ['CREATURE'], rules: ['First strike', 'Noncreature spells cost {1} more to cast.'] }),
+      makeCard({ id: 'a-7', name: 'Blood Moon', controllerId: 'p2', cardTypes: ['ENCHANTMENT'], rules: ['Nonbasic lands are Mountains.'] }),
+      makeCard({ id: 'a-8', name: 'Winter Orb', controllerId: 'p2', cardTypes: ['ARTIFACT'], rules: ['Players can\'t untap more than one land during their untap steps.'] }),
+      makeCard({ id: 'a-9', name: 'Blind Obedience', controllerId: 'p2', cardTypes: ['ENCHANTMENT'], rules: ['Artifacts and creatures your opponents control enter tapped.'] }),
+      makeCard({ id: 'a-10', name: 'Elesh Norn, Grand Cenobite', controllerId: 'p2', cardTypes: ['CREATURE'], rules: ['Other creatures you control get +2/+2.', 'Creatures your opponents control get -2/-2.'] }),
+      makeCard({ id: 'a-11', name: 'Collector Ouphe', controllerId: 'p2', cardTypes: ['CREATURE'], rules: ['Activated abilities of artifacts can\'t be activated.'] }),
+      makeCard({ id: 'a-12', name: 'Rhystic Study', controllerId: 'p2', cardTypes: ['ENCHANTMENT'], rules: ['Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.'] }),
+      makeCard({ id: 'a-13', name: 'Torpor Orb', controllerId: 'p2', cardTypes: ['ARTIFACT'], rules: ['Creatures entering don\'t cause abilities to trigger.'] }),
+    ]
+
+    for (const card of affectCases) {
+      setState({ passUntilAffected: true })
+      selectWindow(oppTurnGame({ gameFields: { stack: { [card.id!]: card } } }))
+      expect(getState().passUntilAffected).toBe(false)
+    }
+
+    // Proliferate breaks only when local player or their permanents have counters
+    setState({ passUntilAffected: true })
+    const prolif = makeCard({ id: 'a-prolif', name: 'Tezzeret\'s Gambit', controllerId: 'p2', cardTypes: ['SORCERY'], rules: ['Draw two cards, then proliferate.'] })
+    selectWindow(oppTurnGame({ gameFields: { stack: { 'a-prolif': prolif } } }))
+    expect(getState().passUntilAffected).toBe(true)
+    expect(passSpy).toHaveBeenCalledTimes(1)
+
+    selectWindow(oppTurnGame({
+      meFlags: { counters: [{ name: 'poison', count: 1 }] },
+      gameFields: { stack: { 'a-prolif': prolif } },
+    }))
+    expect(getState().passUntilAffected).toBe(false)
+    expect(passSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('breaks when (5) a choice/target/modal prompt opens, or (6) local turn or armed once/locked phase stop is reached', () => {
     const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockResolvedValue({ type: 'result', action: 'sendPlayerBoolean', ok: true })
 
     // Choice prompt waiting
@@ -193,12 +340,31 @@ describe('Pass Until Affected', () => {
     expect(passSpy).not.toHaveBeenCalled()
     expect(getState().passUntilAffected).toBe(false)
 
+    // Incoming modal/target prompt via handleMessage disarms Pass Until Affected immediately
+    setState({ feedback: null, passUntilAffected: true })
+    handleMessage({
+      type: 'event',
+      method: 'GAME_CHOOSE_MODE',
+      objectId: 'g-affected',
+      messageId: 10,
+      data: { message: 'Choose one', options: { m1: 'Draw', m2: 'Discard' } },
+    })
+    expect(getState().feedback).not.toBeNull()
+    expect(getState().passUntilAffected).toBe(false)
+
     // Armed once seat stop on opponent's UPKEEP
     const baseOpp = oppTurnGame()
     let seats = initSeatPhaseStops(baseOpp.players)
     seats = toggleSeatStopInMap(seats, baseOpp.players![1], 'upkeep') // Bob UP (once)
     setState({ feedback: null, seatPhaseStops: seats, passUntilAffected: true })
     selectWindow(oppTurnGame({ gameFields: { step: 'UPKEEP', phase: 'UPKEEP' } }))
+    expect(passSpy).not.toHaveBeenCalled()
+    expect(getState().passUntilAffected).toBe(false)
+
+    // Armed locked seat stop on opponent's END_TURN
+    seats = toggleSeatStopInMap(seats, baseOpp.players![1], 'endStep', undefined, true) // Bob ET (locked)
+    setState({ feedback: null, seatPhaseStops: seats, passUntilAffected: true })
+    selectWindow(oppTurnGame({ gameFields: { step: 'END_TURN', phase: 'END' } }))
     expect(passSpy).not.toHaveBeenCalled()
     expect(getState().passUntilAffected).toBe(false)
 
@@ -220,7 +386,7 @@ describe('Pass Until Affected', () => {
     expect(getState().passUntilAffected).toBe(false)
   })
 
-  it('overrides F11 auto-pass when stack spells/triggers occur and cancels F11 on server', () => {
+  it('overrides F11 auto-pass only when an affecting spell/event occurs and cancels F11 on server', () => {
     const actionSpy = vi.spyOn(cmds, 'sendPlayerAction').mockResolvedValue({ type: 'result', action: 'sendPlayerAction', ok: true })
     const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockResolvedValue({ type: 'result', action: 'sendPlayerBoolean', ok: true })
     vi.spyOn(cmds, 'updatePreferences').mockResolvedValue({ type: 'result', action: 'updatePreferences', ok: true })
@@ -231,10 +397,33 @@ describe('Pass Until Affected', () => {
     activatePassUntilAffected('g-affected')
     expect(actionSpy).toHaveBeenCalledWith(CANCEL_SKIP_ACTION, 'g-affected')
 
-    // Even if server still carries passedUntilEndStepBeforeMyTurn=true when a spell hits stack, override F11
+    // Routine opponent Opt while server still carries passedUntilEndStepBeforeMyTurn=true passes without breaking
     actionSpy.mockClear()
     passSpy.mockClear()
     setState({ passUntilAffected: true })
+    const routineWithF11 = oppTurnGame({
+      meFlags: { passedUntilEndStepBeforeMyTurn: true },
+      gameFields: {
+        stack: {
+          'opt-1': makeCard({ id: 'opt-1', name: 'Opt', controllerId: 'p2', rules: ['Scry 1. Draw a card.'] }),
+        },
+      },
+    })
+    handleMessage({
+      type: 'event',
+      method: 'GAME_SELECT',
+      objectId: 'g-affected',
+      messageId: 41,
+      data: { gameView: routineWithF11, options: {} },
+    })
+    maybeAutoPass(getState().game!)
+    expect(actionSpy).not.toHaveBeenCalled()
+    expect(passSpy).toHaveBeenCalledWith(false, 'g-affected')
+    expect(getState().passUntilAffected).toBe(true)
+
+    // When Farewell hits stack while server still carries passedUntilEndStepBeforeMyTurn=true, override F11 & break
+    actionSpy.mockClear()
+    passSpy.mockClear()
     const stackWithF11 = oppTurnGame({
       meFlags: { passedUntilEndStepBeforeMyTurn: true },
       gameFields: {

@@ -35,10 +35,7 @@ import { onLoopServerEvent } from './loopRunner'
 function disarmPassUntilAffectedOnPrompt(objectId: string | null) {
   const st = getState()
   if (!st.passUntilAffected) return
-  const me = st.game?.players?.find((p) => p.controlled)
-  if (!me?.hasPriority) {
-    cancelPassUntilAffected(objectId ?? st.gameId)
-  }
+  cancelPassUntilAffected(objectId ?? st.gameId)
 }
 
 export function handleMessage(msg: ProxyMessage) {
@@ -337,7 +334,7 @@ function handleEvent(method: string, objectId: string | null, data: unknown, mes
     }
     case 'USER_REQUEST_DIALOG': {
       handleUserRequestDialog(data, objectId, s)
-      if (getState().userRequest) disarmPassUntilAffectedOnPrompt(objectId)
+      if (getState().userRequest || getState().rollbackVote) disarmPassUntilAffectedOnPrompt(objectId)
       break
     }
     case 'GAME_ERROR': {

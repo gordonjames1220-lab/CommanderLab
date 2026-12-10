@@ -31,7 +31,8 @@ import {
   samePhaseStops,
 } from '../../game/seatPhaseStops'
 import { CANCEL_SKIP_ACTION, activeSkipOf } from '../../game/skips'
-import { combatAffectsLocalPlayer, hasNonManaStackItem } from '../../game/passUntilAffected'
+import { passUntilAffectedStopReason } from '../../game/passUntilAffected'
+import { isRollbackVoting } from '../rollbackVote'
 import { cancelPassUntilAffected } from '../actions'
 
 interface GameMeta {
@@ -197,12 +198,15 @@ export function handleGameUpdate(method: string, objectId: string | null, data: 
         const activeSkip = activeSkipOf(me)
         if (activeSkip) {
           const combatPreview = method === 'GAME_SELECT' ? combatFromSelect(data, embeddedGame) : null
-          const mustCancelForAffected = fresh.passUntilAffected && (
-            hasNonManaStackItem(embeddedGame)
-            || combatAffectsLocalPlayer(embeddedGame, combatPreview)
-            || me?.isActive === true
-            || (embeddedGame.activePlayerId != null && embeddedGame.activePlayerId === me?.playerId)
-          )
+          const mustCancelForAffected = fresh.passUntilAffected && passUntilAffectedStopReason({
+            game: embeddedGame,
+            feedback: fresh.feedback,
+            userRequest: fresh.userRequest,
+            combat: combatPreview,
+            rollbackVoting: isRollbackVoting(fresh.rollbackVote, objectId ?? fresh.gameId),
+            seatPhaseStops: nextSeatStops,
+            localPriorityHeldByAction: false,
+          }) !== null
           if (mustCancelForAffected) {
             void Promise.resolve(cmds.sendPlayerAction(CANCEL_SKIP_ACTION, objectId)).catch(() => {})
           } else {
@@ -229,8 +233,7 @@ export function handleGameUpdate(method: string, objectId: string | null, data: 
       const selectFeedback = parseFeedback(method, objectId ?? s.gameId, data)
       if (selectFeedback) notifyFeedbackOpened(selectFeedback)
       patch.feedback = selectFeedback ?? null
-      const meSelect = embeddedGame.players?.find((p) => p.controlled)
-      if (selectFeedback && fresh.passUntilAffected && !meSelect?.hasPriority) {
+      if (selectFeedback && fresh.passUntilAffected) {
         cancelPassUntilAffected(objectId ?? fresh.gameId)
       }
     } else if ((method === 'GAME_UPDATE' || method === 'GAME_UPDATE_AND_INFORM') && fresh.feedback?.method === 'GAME_PLAY_MANA') {

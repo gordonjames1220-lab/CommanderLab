@@ -1656,7 +1656,7 @@ export const en = {
     skip_stack: 'Stack resolved',
     skip_before_mine: 'End before mine',
     skip_affected: 'Pass until affected',
-    skip_affected_hint: 'Auto-pass unremarkable opponent windows until a spell/ability, attack/block, prompt, your turn, or armed stop.',
+    skip_affected_hint: 'Auto-pass routine opponent windows until something targets or affects you/your board, combat involves you, a prompt opens, your turn arrives, or an armed stop is reached.',
     skip_cancel: 'Cancel skip',
     skip_active_to: 'Skipping to {dest}',
     switch_hand: 'Switch hand',
