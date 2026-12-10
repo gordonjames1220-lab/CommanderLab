@@ -7,6 +7,7 @@ import {
   INITIAL_ACTION_LOOP_STATE,
   loopStateFingerprint,
   MAX_LOOP_ITERATIONS,
+  OPPONENT_HOLD_PRIORITY_TIMEOUT_MS,
   validateLoopSequence,
   type LoopStep,
 } from './actionLoop'
@@ -113,7 +114,7 @@ describe('actionLoop pure detection and safety', () => {
     expect(repeated).toEqual([tapDruid, untapDruid, resolve])
   })
 
-  it('stops on opponent priority or unexpected choice/decision prompt', () => {
+  it('waits on routine opponent priority and stops on unexpected stack events or choice/decision prompts', () => {
     const step: LoopStep = { kind: 'uuid', uuid: DRUID_ID, label: 'Devoted Druid' }
     const baseLoop = {
       ...INITIAL_ACTION_LOOP_STATE,
@@ -124,7 +125,7 @@ describe('actionLoop pure detection and safety', () => {
       startStep: 'PRECOMBAT_MAIN',
     }
 
-    const oppTurn = evaluateLoopSafety(baseLoop, {
+    const oppRoutinePass = evaluateLoopSafety(baseLoop, {
       gameId: GAME_ID,
       game: druidGame({ mePriority: false, oppPriority: true }),
       feedback: null,
@@ -132,9 +133,31 @@ describe('actionLoop pure detection and safety', () => {
       userRequest: null,
       rollbackVoteBlocking: false,
       gameEnd: null,
-      waitingFor: null,
+      waitingFor: 'Bob',
     })
-    expect(oppTurn).toEqual({ kind: 'stop', reason: 'opponent_priority', detail: 'Bob' })
+    expect(oppRoutinePass).toEqual({ kind: 'wait' })
+
+    const oppSpellGame = druidGame({ mePriority: false, oppPriority: true })
+    oppSpellGame.stack = {
+      'opp-bolt': makeCard({
+        id: 'opp-bolt',
+        controllerId: OPP_ID,
+        controllerName: 'Bob',
+        name: 'Lightning Bolt',
+        cardTypes: ['INSTANT'],
+      }),
+    }
+    const unexpectedStack = evaluateLoopSafety(baseLoop, {
+      gameId: GAME_ID,
+      game: oppSpellGame,
+      feedback: null,
+      playableIds: [],
+      userRequest: null,
+      rollbackVoteBlocking: false,
+      gameEnd: null,
+      waitingFor: 'Bob',
+    })
+    expect(unexpectedStack).toEqual({ kind: 'stop', reason: 'unexpected_stack', detail: 'Lightning Bolt' })
 
     const askPrompt = evaluateLoopSafety(baseLoop, {
       gameId: GAME_ID,
@@ -333,7 +356,300 @@ describe('loopRunner integration with Devoted Druid combo', () => {
     expect(cmds.sendPlayerUUID).toHaveBeenCalledTimes(166 * 3)
   })
 
-  it('automatically stops if an opponent receives priority mid-loop', async () => {
+  it('continues through routine opponent priority passes and intermediate resolution updates in multiplayer pods without stopping', async () => {
+    setSetting('smartStops', true)
+    const loopSteps: LoopStep[] = [
+      { kind: 'uuid', uuid: DRUID_ID, label: 'Devoted Druid' },
+      { kind: 'pass', requiresStack: true, label: 'Pass' },
+    ]
+
+    const podGame = (over: {
+      priorityId?: string
+      stack?: Record<string, ReturnType<typeof makeCard>>
+      playable?: string[]
+      greenMana?: number
+    }) => {
+      const pid = over.priorityId ?? ME_ID
+      const druid = makePermanent({ id: DRUID_ID, controllerId: ME_ID, name: 'Devoted Druid' })
+      const pName = pid === ME_ID ? 'Alice' : pid === OPP_ID ? 'Bob' : 'Carol'
+      return makeGameView({
+        myPlayerId: ME_ID,
+        turn: 3,
+        phase: 'PRECOMBAT_MAIN',
+        step: 'PRECOMBAT_MAIN',
+        activePlayerId: ME_ID,
+        activePlayerName: 'Alice',
+        priorityPlayerName: pName,
+        stack: over.stack ?? {},
+        canPlayObjects: over.playable?.length
+          ? { objects: Object.fromEntries(over.playable.map((id) => [id, {}])) }
+          : undefined,
+        players: [
+          makePlayer({
+            playerId: ME_ID,
+            name: 'Alice',
+            controlled: true,
+            isActive: true,
+            hasPriority: pid === ME_ID,
+            manaPool: { white: 0, blue: 0, black: 0, red: 0, green: over.greenMana ?? 0, colorless: 0 },
+            battlefield: { [DRUID_ID]: druid },
+          }),
+          makePlayer({ playerId: OPP_ID, name: 'Bob', controlled: false, hasPriority: pid === OPP_ID }),
+          makePlayer({ playerId: 'opp-2', name: 'Carol', controlled: false, hasPriority: pid === 'opp-2' }),
+        ],
+      })
+    }
+
+    let greenMana = 0
+    const abilityStack = {
+      'stk-druid': makeCard({
+        id: 'stk-druid',
+        controllerId: ME_ID,
+        controllerName: 'Alice',
+        name: 'Ability',
+        abilityType: 'ACTIVATED_NONMANA',
+        rules: ['Untap Devoted Druid.'],
+      }),
+    }
+
+    vi.spyOn(cmds, 'sendPlayerUUID').mockImplementation(async () => {
+      // Intermediate GAME_UPDATE while awaitingServer=true (playableIds empty) must not stop
+      setTimeout(() => {
+        handleMessage({
+          type: 'event',
+          method: 'GAME_UPDATE',
+          objectId: GAME_ID,
+          messageId: ++msgSeq,
+          data: { gameView: podGame({ priorityId: ME_ID, stack: abilityStack, playable: [], greenMana }) },
+        })
+      }, 0)
+      setTimeout(() => {
+        handleMessage({
+          type: 'event',
+          method: 'GAME_SELECT',
+          objectId: GAME_ID,
+          messageId: ++msgSeq,
+          data: { gameView: podGame({ priorityId: ME_ID, stack: abilityStack, playable: [], greenMana }), options: {} },
+        })
+      }, 5)
+      return { type: 'result', action: 'sendPlayerUUID', ok: true }
+    })
+
+    const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockImplementation(async () => {
+      // Simulate routine priority passing: Alice -> Bob -> Carol -> intermediate GAME_UPDATE -> Alice
+      setTimeout(() => {
+        handleMessage({
+          type: 'event',
+          method: 'GAME_UPDATE_AND_INFORM',
+          objectId: GAME_ID,
+          messageId: ++msgSeq,
+          data: { message: 'Waiting for Bob', gameView: podGame({ priorityId: OPP_ID, stack: abilityStack, greenMana }) },
+        })
+      }, 0)
+      setTimeout(() => {
+        handleMessage({
+          type: 'event',
+          method: 'GAME_UPDATE_AND_INFORM',
+          objectId: GAME_ID,
+          messageId: ++msgSeq,
+          data: { message: 'Waiting for Carol', gameView: podGame({ priorityId: 'opp-2', stack: abilityStack, greenMana }) },
+        })
+      }, 50)
+      setTimeout(() => {
+        greenMana++
+        // Pre-SELECT GAME_UPDATE with playableIds=[] must not stop with unavailable
+        handleMessage({
+          type: 'event',
+          method: 'GAME_UPDATE',
+          objectId: GAME_ID,
+          messageId: ++msgSeq,
+          data: { gameView: podGame({ priorityId: ME_ID, stack: {}, playable: [], greenMana }) },
+        })
+      }, 100)
+      setTimeout(() => {
+        handleMessage({
+          type: 'event',
+          method: 'GAME_SELECT',
+          objectId: GAME_ID,
+          messageId: ++msgSeq,
+          data: { gameView: podGame({ priorityId: ME_ID, stack: {}, playable: [DRUID_ID], greenMana }), options: {} },
+        })
+      }, 105)
+      return { type: 'result', action: 'sendPlayerBoolean', ok: true }
+    })
+
+    setState({
+      game: podGame({ priorityId: ME_ID, playable: [DRUID_ID] }),
+      playableIds: [DRUID_ID],
+    })
+
+    startActionLoop(loopSteps, 4)
+    for (let i = 0; i < 40; i++) {
+      if (getState().actionLoop.status !== 'running') break
+      await vi.advanceTimersByTimeAsync(20)
+      await Promise.resolve()
+    }
+
+    expect(getState().actionLoop).toMatchObject({
+      status: 'completed',
+      completedIterations: 4,
+      stopReason: null,
+    })
+    expect(greenMana).toBe(4)
+    expect(passSpy).toHaveBeenCalledTimes(4)
+
+    // Verify no auto-pass after completion
+    passSpy.mockClear()
+    setState({ priorityRequest: getState().game })
+    maybeAutoPass(getState().game!)
+    expect(passSpy).not.toHaveBeenCalled()
+  })
+
+  it('stops immediately on unexpected opponent or local stack events and never auto-passes', async () => {
+    setSetting('smartStops', true)
+    const loopSteps: LoopStep[] = [
+      { kind: 'uuid', uuid: DRUID_ID, label: 'Devoted Druid' },
+      { kind: 'pass', requiresStack: true, label: 'Pass' },
+    ]
+
+    let iter = 0
+    let mode: 'opp_spell' | 'extra_local_trigger' = 'opp_spell'
+    vi.spyOn(cmds, 'sendPlayerUUID').mockImplementation(async () => {
+      iter++
+      setTimeout(() => {
+        handleMessage({
+          type: 'event',
+          method: 'GAME_SELECT',
+          objectId: GAME_ID,
+          messageId: ++msgSeq,
+          data: {
+            gameView: makeGameView({
+              myPlayerId: ME_ID,
+              turn: 3,
+              phase: 'PRECOMBAT_MAIN',
+              step: 'PRECOMBAT_MAIN',
+              activePlayerId: ME_ID,
+              priorityPlayerName: 'Alice',
+              stack: {
+                'stk-druid': makeCard({
+                  id: 'stk-druid',
+                  controllerId: ME_ID,
+                  controllerName: 'Alice',
+                  name: 'Ability',
+                  abilityType: 'ACTIVATED_NONMANA',
+                  rules: ['Untap Devoted Druid.'],
+                }),
+              },
+              players: [
+                makePlayer({ playerId: ME_ID, name: 'Alice', controlled: true, isActive: true, hasPriority: true, manaPool: { white: 0, blue: 0, black: 0, red: 0, green: iter, colorless: 0 }, battlefield: { [DRUID_ID]: makePermanent({ id: DRUID_ID, controllerId: ME_ID, name: 'Devoted Druid' }) } }),
+                makePlayer({ playerId: OPP_ID, name: 'Bob', controlled: false, hasPriority: false }),
+              ],
+            }),
+            options: {},
+          },
+        })
+      }, 0)
+      return { type: 'result', action: 'sendPlayerUUID', ok: true }
+    })
+
+    const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockImplementation(async () => {
+      setTimeout(() => {
+        if (iter === 2 && mode === 'opp_spell') {
+          handleMessage({
+            type: 'event',
+            method: 'GAME_UPDATE',
+            objectId: GAME_ID,
+            messageId: ++msgSeq,
+            data: {
+              gameView: makeGameView({
+                myPlayerId: ME_ID,
+                turn: 3,
+                phase: 'PRECOMBAT_MAIN',
+                step: 'PRECOMBAT_MAIN',
+                activePlayerId: ME_ID,
+                priorityPlayerName: 'Alice',
+                stack: {
+                  'stk-druid': makeCard({ id: 'stk-druid', controllerId: ME_ID, name: 'Ability', abilityType: 'ACTIVATED_NONMANA', rules: ['Untap Devoted Druid.'] }),
+                  'opp-response': makeCard({ id: 'opp-response', controllerId: OPP_ID, controllerName: 'Bob', name: 'Swords to Plowshares', cardTypes: ['INSTANT'] }),
+                },
+                players: [
+                  makePlayer({ playerId: ME_ID, name: 'Alice', controlled: true, isActive: true, hasPriority: true, battlefield: { [DRUID_ID]: makePermanent({ id: DRUID_ID, controllerId: ME_ID, name: 'Devoted Druid' }) } }),
+                  makePlayer({ playerId: OPP_ID, name: 'Bob', controlled: false, hasPriority: false }),
+                ],
+              }),
+            },
+          })
+        } else if (iter === 2 && mode === 'extra_local_trigger') {
+          handleMessage({
+            type: 'event',
+            method: 'GAME_SELECT',
+            objectId: GAME_ID,
+            messageId: ++msgSeq,
+            data: {
+              gameView: makeGameView({
+                myPlayerId: ME_ID,
+                turn: 3,
+                phase: 'PRECOMBAT_MAIN',
+                step: 'PRECOMBAT_MAIN',
+                activePlayerId: ME_ID,
+                priorityPlayerName: 'Alice',
+                stack: {
+                  'trig-extra': makeCard({
+                    id: 'trig-extra',
+                    controllerId: ME_ID,
+                    controllerName: 'Alice',
+                    name: 'Ability',
+                    abilityType: 'TRIGGERED_NONMANA',
+                    rules: ['Whenever you cast a spell, gain 1 life.'],
+                  }),
+                },
+                players: [
+                  makePlayer({ playerId: ME_ID, name: 'Alice', controlled: true, isActive: true, hasPriority: true, manaPool: { white: 0, blue: 0, black: 0, red: 0, green: iter, colorless: 0 }, battlefield: { [DRUID_ID]: makePermanent({ id: DRUID_ID, controllerId: ME_ID, name: 'Devoted Druid' }) } }),
+                  makePlayer({ playerId: OPP_ID, name: 'Bob', controlled: false, hasPriority: false }),
+                ],
+              }),
+              options: {},
+            },
+          })
+        } else {
+          handleMessage({
+            type: 'event',
+            method: 'GAME_SELECT',
+            objectId: GAME_ID,
+            messageId: ++msgSeq,
+            data: {
+              gameView: druidGame({ mePriority: true, stackCount: 0, playable: [DRUID_ID], greenMana: iter }),
+              options: {},
+            },
+          })
+        }
+      }, 0)
+      return { type: 'result', action: 'sendPlayerBoolean', ok: true }
+    })
+
+    // 1. Unexpected opponent spell on stack
+    startActionLoop(loopSteps, 10)
+    await flushTimers(10)
+    expect(getState().actionLoop.status).toBe('stopped')
+    expect(getState().actionLoop.stopReason).toBe('unexpected_stack')
+    expect(getState().actionLoop.stopDetail).toBe('Swords to Plowshares')
+    passSpy.mockClear()
+    setState({ priorityRequest: getState().game })
+    maybeAutoPass(getState().game!)
+    expect(passSpy).not.toHaveBeenCalled()
+
+    // 2. Unexpected local trigger on stack outside normal cycle
+    mode = 'extra_local_trigger'
+    iter = 0
+    setState({ game: druidGame({ mePriority: true, playable: [DRUID_ID] }), playableIds: [DRUID_ID] })
+    startActionLoop(loopSteps, 10)
+    await flushTimers(10)
+    expect(getState().actionLoop.status).toBe('stopped')
+    expect(getState().actionLoop.stopReason).toBe('unexpected_stack')
+  })
+
+  it('automatically stops if an opponent pauses/holds priority mid-loop', async () => {
+    setSetting('smartStops', true)
     const loopSteps: LoopStep[] = [
       { kind: 'uuid', uuid: DRUID_ID, label: 'Devoted Druid' },
       { kind: 'pass', requiresStack: true, label: 'Pass' },
@@ -356,7 +672,7 @@ describe('loopRunner integration with Devoted Druid combo', () => {
       }, 0)
       return { type: 'result', action: 'sendPlayerUUID', ok: true }
     })
-    vi.spyOn(cmds, 'sendPlayerBoolean').mockImplementation(async () => {
+    const passSpy = vi.spyOn(cmds, 'sendPlayerBoolean').mockImplementation(async () => {
       setTimeout(() => {
         if (sends >= 2) {
           handleMessage({
@@ -383,16 +699,22 @@ describe('loopRunner integration with Devoted Druid combo', () => {
     })
 
     startActionLoop(loopSteps, 166)
-    for (let i = 0; i < 20; i++) {
-      if (getState().actionLoop.status !== 'running') break
-      await flushTimers(2)
-    }
+    await flushTimers(8)
+    expect(getState().actionLoop.status).toBe('running')
+
+    await vi.advanceTimersByTimeAsync(OPPONENT_HOLD_PRIORITY_TIMEOUT_MS)
+    await Promise.resolve()
 
     const after = getState().actionLoop
     expect(after.status).toBe('stopped')
     expect(after.stopReason).toBe('opponent_priority')
     expect(after.stopDetail).toBe('Bob')
     expect(after.completedIterations).toBeLessThan(166)
+
+    passSpy.mockClear()
+    setState({ priorityRequest: getState().game })
+    maybeAutoPass(getState().game!)
+    expect(passSpy).not.toHaveBeenCalled()
   })
 
   it('automatically stops if a choice or decision prompt appears mid-loop', async () => {

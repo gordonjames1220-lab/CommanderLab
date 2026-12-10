@@ -39,6 +39,8 @@ function stopNoticeText(
   switch (reason) {
     case 'opponent_priority':
       return t('game', 'loop_stop_opponent', { ...counts, player: detail || t('game', 'opponent') })
+    case 'unexpected_stack':
+      return t('game', 'loop_stop_stack', { ...counts, event: detail || t('game', 'stack') })
     case 'prompt':
       return t('game', 'loop_stop_prompt', counts)
     case 'unavailable':

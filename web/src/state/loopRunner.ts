@@ -4,6 +4,7 @@ import { getState, setState } from './state'
 import { isRollbackVoteBlocking } from './rollbackVote'
 import {
   clampLoopIterations,
+  detectUnexpectedStackEvent,
   evaluateLoopSafety,
   findOpponentPriorityName,
   hasLoopStateProgressed,
@@ -11,6 +12,8 @@ import {
   loopStateFingerprint,
   MAX_LOOP_HISTORY,
   MAX_RECORDED_LOOP_STEPS,
+  observeCycleStack,
+  OPPONENT_HOLD_PRIORITY_TIMEOUT_MS,
   validateLoopSequence,
   type ActionLoopState,
   type ActionLoopStopReason,
@@ -21,6 +24,8 @@ import type { FeedbackOption, FeedbackPrompt } from '../game/feedback'
 
 let runToken = 0
 let loopTimer: ReturnType<typeof setTimeout> | null = null
+let opponentHoldTimer: ReturnType<typeof setTimeout> | null = null
+let opponentHoldName: string | null = null
 
 const PROMPT_EVENT_METHODS = new Set([
   'GAME_ASK',
@@ -50,6 +55,30 @@ function clearScheduledTick(): void {
   }
 }
 
+function clearOpponentHoldTimer(): void {
+  if (opponentHoldTimer !== null) {
+    clearTimeout(opponentHoldTimer)
+    opponentHoldTimer = null
+  }
+  opponentHoldName = null
+}
+
+function syncOpponentHoldTimer(token: number, oppName: string | null): void {
+  if (!oppName) {
+    clearOpponentHoldTimer()
+    return
+  }
+  if (opponentHoldName === oppName && opponentHoldTimer !== null) return
+  clearOpponentHoldTimer()
+  opponentHoldName = oppName
+  opponentHoldTimer = setTimeout(() => {
+    opponentHoldTimer = null
+    opponentHoldName = null
+    if (token !== runToken || getState().actionLoop.status !== 'running') return
+    stopActionLoop('opponent_priority', oppName)
+  }, OPPONENT_HOLD_PRIORITY_TIMEOUT_MS)
+}
+
 function patchActionLoop(partial: Partial<ActionLoopState>): void {
   const prev = getState().actionLoop
   setState({ actionLoop: { ...prev, ...partial } })
@@ -71,6 +100,7 @@ function buildSafetyContext(s = getState()): LoopSafetyContext {
 function stopActionLoop(reason: ActionLoopStopReason, detail: string | null = null): void {
   runToken++
   clearScheduledTick()
+  clearOpponentHoldTimer()
   const status = reason === 'cancelled' ? 'cancelled' : 'stopped'
   patchActionLoop({
     status,
@@ -117,16 +147,27 @@ async function dispatchNextLoopStep(token: number): Promise<void> {
   if (loop.completedIterations >= loop.targetIterations) {
     runToken++
     clearScheduledTick()
+    clearOpponentHoldTimer()
     patchActionLoop({ status: 'completed', awaitingServer: false, stopReason: null, stopDetail: null, iterationBaseline: null })
     return
   }
 
   const safety = evaluateLoopSafety(loop, buildSafetyContext(s))
 
-  if (safety.kind === 'wait') return
+  if (safety.kind === 'wait') {
+    syncOpponentHoldTimer(token, findOpponentPriorityName(s.game, s.waitingFor))
+    return
+  }
+  clearOpponentHoldTimer()
   if (safety.kind === 'stop') {
     stopActionLoop(safety.reason, safety.detail)
     return
+  }
+
+  const me = s.game?.players?.find((p) => p.controlled)
+  const observed = observeCycleStack(loop, s.game, me)
+  if (observed) {
+    patchActionLoop(observed)
   }
 
   const gameId = s.gameId!
@@ -278,7 +319,9 @@ export function startActionLoop(steps: readonly LoopStep[], iterations: number):
   runToken++
   const token = runToken
   clearScheduledTick()
+  clearOpponentHoldTimer()
 
+  const preExistingStackIds = Object.keys(s.game.stack ?? {})
   const clamped = clampLoopIterations(iterations)
   const validation = validateLoopSequence(steps, buildSafetyContext(s))
   if (!validation.ok) {
@@ -295,9 +338,17 @@ export function startActionLoop(steps: readonly LoopStep[], iterations: number):
       stopDetail: validation.detail,
       awaitingServer: false,
       iterationBaseline: null,
+      preExistingStackIds,
+      expectedStackSignatures: [],
+      maxCycleStackCount: 0,
+      cycleLearned: false,
       panelOpen: false,
     })
     return
+  }
+
+  if (s.passUntilAffected) {
+    setState({ passUntilAffected: false })
   }
 
   patchActionLoop({
@@ -314,6 +365,10 @@ export function startActionLoop(steps: readonly LoopStep[], iterations: number):
     stopDetail: null,
     awaitingServer: false,
     iterationBaseline: null,
+    preExistingStackIds,
+    expectedStackSignatures: [],
+    maxCycleStackCount: 0,
+    cycleLearned: false,
     panelOpen: false,
   })
 
@@ -330,6 +385,7 @@ export function cancelActionLoop(): void {
 export function resetActionLoop(): void {
   runToken++
   clearScheduledTick()
+  clearOpponentHoldTimer()
   setState({ actionLoop: INITIAL_ACTION_LOOP_STATE })
 }
 
@@ -369,54 +425,94 @@ export function onLoopServerEvent(
 
   if (loop.status !== 'running') return
 
-  if (loop.completedIterations >= loop.targetIterations) {
-    const ctx = buildSafetyContext(s)
-    if (ctx.gameEnd != null) {
-      stopActionLoop('game_over')
-      return
-    }
-    const opp = findOpponentPriorityName(ctx.game, ctx.waitingFor)
-    if (opp) {
-      stopActionLoop('opponent_priority', opp)
-      return
-    }
-    if (ctx.rollbackVoteBlocking || ctx.userRequest != null || ctx.feedback != null) {
-      stopActionLoop('prompt', ctx.feedback?.message || ctx.feedback?.title || ctx.userRequest?.title || null)
-      return
-    }
-    if (method === 'GAME_SELECT') {
-      if (loop.stepIndex === 0 && loop.iterationBaseline !== null && !hasLoopStateProgressed(loop.iterationBaseline, loopStateFingerprint(s.game))) {
-        patchActionLoop({ completedIterations: Math.max(0, loop.completedIterations - 1) })
-        stopActionLoop('no_progress', null)
+  const ctx = buildSafetyContext(s)
+  const me = ctx.game?.players?.find((p) => p.controlled)
+
+  if (!ctx.gameId || !ctx.game || !me || ctx.gameEnd != null) {
+    stopActionLoop('game_over')
+    return
+  }
+  if (ctx.rollbackVoteBlocking || ctx.userRequest != null) {
+    stopActionLoop('prompt', ctx.userRequest?.title ?? null)
+    return
+  }
+  if (loop.startTurn != null && (ctx.game.turn !== loop.startTurn || ctx.game.step !== loop.startStep)) {
+    stopActionLoop('turn_or_step_changed', ctx.game.step ?? null)
+    return
+  }
+
+  const unexpectedStack = detectUnexpectedStackEvent(loop, ctx.game, me)
+  if (unexpectedStack !== null) {
+    stopActionLoop('unexpected_stack', unexpectedStack)
+    return
+  }
+
+  const promptOpened = s.feedback != null || (method != null && PROMPT_EVENT_METHODS.has(method))
+  const isLocalSelect = method === 'GAME_SELECT' && me.hasPriority === true
+  const opp = findOpponentPriorityName(ctx.game, ctx.waitingFor)
+
+  if (opp && !promptOpened && !isLocalSelect) {
+    syncOpponentHoldTimer(runToken, opp)
+    return
+  }
+  clearOpponentHoldTimer()
+
+  if (loop.awaitingServer && !isLocalSelect && !promptOpened) {
+    const observed = observeCycleStack(loop, ctx.game, me)
+    if (observed) patchActionLoop(observed)
+    return
+  }
+
+  let currentLoop = loop
+  if (isLocalSelect && currentLoop.stepIndex === 0 && currentLoop.completedIterations >= 1) {
+    const preSet = new Set(currentLoop.preExistingStackIds)
+    const lastStep = currentLoop.runSteps[currentLoop.runSteps.length - 1]
+    if (lastStep?.kind === 'pass') {
+      const leftover = Object.entries(ctx.game.stack ?? {}).find(([id]) => !preSet.has(id))
+      if (leftover) {
+        stopActionLoop('unexpected_stack', leftover[1]?.displayName || leftover[1]?.name || leftover[0])
         return
       }
-      runToken++
-      clearScheduledTick()
-      patchActionLoop({ status: 'completed', awaitingServer: false, stopReason: null, stopDetail: null, iterationBaseline: null })
+    }
+    if (currentLoop.iterationBaseline !== null && !hasLoopStateProgressed(currentLoop.iterationBaseline, loopStateFingerprint(ctx.game))) {
+      patchActionLoop({ completedIterations: Math.max(0, currentLoop.completedIterations - 1) })
+      stopActionLoop('no_progress', null)
       return
+    }
+    patchActionLoop({ cycleLearned: true, iterationBaseline: null })
+    currentLoop = getState().actionLoop
+  } else if (!currentLoop.cycleLearned) {
+    const observed = observeCycleStack(currentLoop, ctx.game, me)
+    if (observed) {
+      patchActionLoop(observed)
+      currentLoop = getState().actionLoop
     }
   }
 
-  const safety = evaluateLoopSafety(loop, buildSafetyContext(s))
+  if (currentLoop.completedIterations >= currentLoop.targetIterations) {
+    if (ctx.feedback != null || promptOpened) {
+      stopActionLoop('prompt', ctx.feedback?.message || ctx.feedback?.title || null)
+      return
+    }
+    if (isLocalSelect) {
+      runToken++
+      clearScheduledTick()
+      clearOpponentHoldTimer()
+      patchActionLoop({ status: 'completed', awaitingServer: false, stopReason: null, stopDetail: null, iterationBaseline: null })
+      return
+    }
+    return
+  }
 
+  const safety = evaluateLoopSafety(currentLoop, ctx)
   if (safety.kind === 'stop') {
     stopActionLoop(safety.reason, safety.detail)
     return
   }
 
-  const promptOpened = s.feedback != null || (method != null && PROMPT_EVENT_METHODS.has(method))
-  if (method === 'GAME_SELECT' || promptOpened) {
-    let nextBaseline = loop.iterationBaseline
-    if (method === 'GAME_SELECT' && loop.stepIndex === 0 && loop.iterationBaseline !== null) {
-      if (!hasLoopStateProgressed(loop.iterationBaseline, loopStateFingerprint(s.game))) {
-        patchActionLoop({ completedIterations: Math.max(0, loop.completedIterations - 1) })
-        stopActionLoop('no_progress', null)
-        return
-      }
-      nextBaseline = null
-    }
-    if (loop.awaitingServer || nextBaseline !== loop.iterationBaseline) {
-      patchActionLoop({ awaitingServer: false, iterationBaseline: nextBaseline })
+  if (isLocalSelect || promptOpened || !currentLoop.awaitingServer) {
+    if (currentLoop.awaitingServer) {
+      patchActionLoop({ awaitingServer: false })
     }
     if (safety.kind === 'dispatch') {
       scheduleLoopTick(runToken)

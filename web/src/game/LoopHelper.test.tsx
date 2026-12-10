@@ -14,6 +14,7 @@ import {
   setState,
 } from '../state/store'
 import { makeGameView, makePermanent, makePlayer } from '../__fixtures__/gameViews'
+import { OPPONENT_HOLD_PRIORITY_TIMEOUT_MS } from './actionLoop'
 
 const DRUID_ID = 'd0010000-0000-0000-0000-000000000001'
 const GAME_ID = 'game-ui-loop'
@@ -111,66 +112,80 @@ describe('LoopHelper & PhaseBar toggle', () => {
   })
 
   it('offers 10x..10,000x presets and clamps custom counts at 10,000,000 while keeping opponent safety stops', () => {
-    const stepA = { kind: 'uuid' as const, uuid: DRUID_ID, label: 'Devoted Druid' }
-    const stepB = { kind: 'pass' as const, requiresStack: true, label: 'Pass' }
-    recordLoopAction(stepA)
-    recordLoopAction(stepB)
-    recordLoopAction(stepA)
-    recordLoopAction(stepB)
+    vi.useFakeTimers()
+    try {
+      const stepA = { kind: 'uuid' as const, uuid: DRUID_ID, label: 'Devoted Druid' }
+      const stepB = { kind: 'pass' as const, requiresStack: true, label: 'Pass' }
+      recordLoopAction(stepA)
+      recordLoopAction(stepB)
+      recordLoopAction(stepA)
+      recordLoopAction(stepB)
 
-    const { getByTestId } = render(
-      <>
-        <PhaseBar step="PRECOMBAT_MAIN" showLoopToggle />
-        <LoopHelper />
-      </>,
-    )
+      const { getByTestId, queryByTestId } = render(
+        <>
+          <PhaseBar step="PRECOMBAT_MAIN" showLoopToggle />
+          <LoopHelper />
+        </>,
+      )
 
-    expect(getByTestId('loop-helper-toggle').classList.contains('has-loop-ready')).toBe(true)
-    fireEvent.click(getByTestId('loop-helper-toggle'))
-    expect(getByTestId('loop-seq-source').textContent).toMatch(/Detected loop/i)
+      expect(getByTestId('loop-helper-toggle').classList.contains('has-loop-ready')).toBe(true)
+      fireEvent.click(getByTestId('loop-helper-toggle'))
+      expect(getByTestId('loop-seq-source').textContent).toMatch(/Detected loop/i)
 
-    for (const preset of [10, 50, 100, 500, 1000, 10000] as const) {
-      expect(getByTestId(`loop-preset-${preset}`)).toBeTruthy()
-    }
+      for (const preset of [10, 50, 100, 500, 1000, 10000] as const) {
+        expect(getByTestId(`loop-preset-${preset}`)).toBeTruthy()
+      }
 
-    fireEvent.click(getByTestId('loop-preset-10000'))
-    const countInput = getByTestId('loop-count-input') as HTMLInputElement
-    expect(countInput.value).toBe('10000')
-    expect(countInput.max).toBe('10000000')
-    expect(getByTestId('loop-start-btn').textContent).toContain('10,000×')
+      fireEvent.click(getByTestId('loop-preset-10000'))
+      const countInput = getByTestId('loop-count-input') as HTMLInputElement
+      expect(countInput.value).toBe('10000')
+      expect(countInput.max).toBe('10000000')
+      expect(getByTestId('loop-start-btn').textContent).toContain('10,000×')
 
-    fireEvent.change(countInput, { target: { value: '12345678' } })
-    expect(getByTestId('loop-start-btn').textContent).toContain('10,000,000×')
-    fireEvent.blur(countInput)
-    expect(countInput.value).toBe('10000000')
+      fireEvent.change(countInput, { target: { value: '12345678' } })
+      expect(getByTestId('loop-start-btn').textContent).toContain('10,000,000×')
+      fireEvent.blur(countInput)
+      expect(countInput.value).toBe('10000000')
 
-    fireEvent.click(getByTestId('loop-start-btn'))
-    expect(getState().actionLoop.targetIterations).toBe(10_000_000)
+      fireEvent.click(getByTestId('loop-start-btn'))
+      expect(getState().actionLoop.targetIterations).toBe(10_000_000)
 
-    act(() => {
-      handleMessage({
-        type: 'event',
-        method: 'GAME_UPDATE',
-        objectId: GAME_ID,
-        messageId: 10,
-        data: {
-          gameView: makeGameView({
-            myPlayerId: 'me-1',
-            turn: 4,
-            phase: 'PRECOMBAT_MAIN',
-            step: 'PRECOMBAT_MAIN',
-            players: [
-              makePlayer({ playerId: 'me-1', name: 'Alice', controlled: true, hasPriority: false }),
-              makePlayer({ playerId: 'opp-1', name: 'Bob', controlled: false, hasPriority: true }),
-            ],
-          }),
-        },
+      act(() => {
+        handleMessage({
+          type: 'event',
+          method: 'GAME_UPDATE',
+          objectId: GAME_ID,
+          messageId: 10,
+          data: {
+            gameView: makeGameView({
+              myPlayerId: 'me-1',
+              turn: 4,
+              phase: 'PRECOMBAT_MAIN',
+              step: 'PRECOMBAT_MAIN',
+              players: [
+                makePlayer({ playerId: 'me-1', name: 'Alice', controlled: true, hasPriority: false }),
+                makePlayer({ playerId: 'opp-1', name: 'Bob', controlled: false, hasPriority: true }),
+              ],
+            }),
+          },
+        })
       })
-    })
 
-    const notice = getByTestId('loop-stop-notice')
-    expect(notice.getAttribute('data-stop-reason')).toBe('opponent_priority')
-    expect(notice.textContent).toContain('Bob')
+      // Routine priority pass does not prematurely stop the loop
+      expect(getState().actionLoop.status).toBe('running')
+      expect(queryByTestId('loop-stop-notice')).toBeNull()
+
+      // Holding priority past timeout stops cleanly with opponent_priority
+      act(() => {
+        vi.advanceTimersByTime(OPPONENT_HOLD_PRIORITY_TIMEOUT_MS)
+      })
+
+      const notice = getByTestId('loop-stop-notice')
+      expect(notice.getAttribute('data-stop-reason')).toBe('opponent_priority')
+      expect(notice.textContent).toContain('Bob')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('disables starting pass-only non-loopable sequences and shows no_progress stop reason', () => {

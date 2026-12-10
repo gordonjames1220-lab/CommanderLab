@@ -1,4 +1,4 @@
-import type { GameEndInfo, GameView } from '../net/types'
+import type { CardView, GameEndInfo, GameView, PlayerView } from '../net/types'
 import type { FeedbackOption, FeedbackPrompt } from './feedback'
 import type { UserRequestView } from '../state/slices/game'
 
@@ -6,6 +6,7 @@ export const MAX_LOOP_HISTORY = 24
 export const MAX_RECORDED_LOOP_STEPS = 16
 export const MAX_LOOP_ITERATIONS = 10_000_000
 export const LOOP_PRESET_COUNTS = [10, 50, 100, 500, 1000, 10000] as const
+export const OPPONENT_HOLD_PRIORITY_TIMEOUT_MS = 4000
 
 export const LOOPABLE_TARGET_METHODS = new Set([
   'GAME_TARGET',
@@ -56,6 +57,7 @@ export type ActionLoopStatus = 'idle' | 'running' | 'completed' | 'stopped' | 'c
 
 export type ActionLoopStopReason =
   | 'opponent_priority'
+  | 'unexpected_stack'
   | 'prompt'
   | 'unavailable'
   | 'no_progress'
@@ -82,6 +84,10 @@ export interface ActionLoopState {
   stopDetail: string | null
   awaitingServer: boolean
   iterationBaseline: string | null
+  preExistingStackIds: string[]
+  expectedStackSignatures: string[]
+  maxCycleStackCount: number
+  cycleLearned: boolean
   panelOpen: boolean
 }
 
@@ -102,6 +108,10 @@ export const INITIAL_ACTION_LOOP_STATE: ActionLoopState = {
   stopDetail: null,
   awaitingServer: false,
   iterationBaseline: null,
+  preExistingStackIds: [],
+  expectedStackSignatures: [],
+  maxCycleStackCount: 0,
+  cycleLearned: false,
   panelOpen: false,
 }
 
@@ -575,10 +585,118 @@ export function findOpponentPriorityName(
   return null
 }
 
+export function stackEntryLoopSignature(card: CardView): string {
+  const ctrl =
+    card.controllerId
+    || card.controllerName
+    || card.sourceCard?.controllerId
+    || card.sourceCard?.controllerName
+    || ''
+  const src = card.sourceCard?.displayName || card.sourceCard?.name || ''
+  const name = card.displayName || card.name || ''
+  const abilityType = card.abilityType || ''
+  const objType = card.mageObjectType || ''
+  const rules = (card.rules ?? [])
+    .map((r) => normalizeLoopOptionLabel(r))
+    .filter((r) => r.length > 0 && !/^target(?:\s+on\s+stack)?\s*:/.test(r))
+    .join('|')
+  return `${ctrl}|${src}|${name}|${abilityType}|${objType}|${rules}`
+}
+
+function isStackEntryControlledByMe(card: CardView, me: PlayerView): boolean | null {
+  const ctrlId = card.controllerId ?? card.sourceCard?.controllerId
+  if (ctrlId) return ctrlId === me.playerId
+  const ctrlName = card.controllerName ?? card.sourceCard?.controllerName
+  if (ctrlName) return Boolean(me.name) && ctrlName === me.name
+  return null
+}
+
+/**
+ * Observes local/unattributed stack entries during Iteration 1 so subsequent
+ * iterations recognize the normal demonstrated stack cycle.
+ */
+export function observeCycleStack(
+  loop: Pick<ActionLoopState, 'preExistingStackIds' | 'expectedStackSignatures' | 'maxCycleStackCount' | 'cycleLearned'>,
+  game: GameView | null | undefined,
+  me: PlayerView | null | undefined,
+): { expectedStackSignatures: string[]; maxCycleStackCount: number } | null {
+  if (!game || !me || loop.cycleLearned) return null
+  const preSet = new Set(loop.preExistingStackIds)
+  const newEntries = Object.entries(game.stack ?? {}).filter(([id]) => !preSet.has(id))
+  if (newEntries.length === 0) return null
+
+  const sigs = new Set(loop.expectedStackSignatures)
+  let count = 0
+  for (const [, card] of newEntries) {
+    if (!card || isStackEntryControlledByMe(card, me) === false) continue
+    sigs.add(stackEntryLoopSignature(card))
+    count++
+  }
+  const nextSigs = Array.from(sigs)
+  const nextMax = Math.max(loop.maxCycleStackCount, count)
+  if (
+    nextMax === loop.maxCycleStackCount
+    && nextSigs.length === loop.expectedStackSignatures.length
+  ) {
+    return null
+  }
+  return { expectedStackSignatures: nextSigs, maxCycleStackCount: nextMax }
+}
+
+/**
+ * Returns a description when an unexpected spell, trigger, or stack event appears
+ * outside the demonstrated loop cycle (any opponent stack entry, any pre-existing
+ * stack item leaving unexpectedly, or any new/extra stack entry after Iteration 1).
+ */
+export function detectUnexpectedStackEvent(
+  loop: Pick<ActionLoopState, 'preExistingStackIds' | 'expectedStackSignatures' | 'maxCycleStackCount' | 'cycleLearned'>,
+  game: GameView | null | undefined,
+  me: PlayerView | null | undefined,
+): string | null {
+  if (!game || !me) return null
+  const stack = game.stack ?? {}
+  for (const prevId of loop.preExistingStackIds) {
+    if (!(prevId in stack)) {
+      return 'stack_changed'
+    }
+  }
+  const preSet = new Set(loop.preExistingStackIds)
+  const newEntries = Object.entries(stack).filter(([id]) => !preSet.has(id))
+  if (newEntries.length === 0) return null
+
+  for (const [id, card] of newEntries) {
+    if (!card) continue
+    const mine = isStackEntryControlledByMe(card, me)
+    if (mine === false) {
+      return card.displayName || card.name || id
+    }
+    if (mine === null && card.mageObjectType === 'SPELL' && !me.hasPriority) {
+      return card.displayName || card.name || id
+    }
+  }
+
+  if (loop.cycleLearned) {
+    if (newEntries.length > loop.maxCycleStackCount) {
+      const extra = newEntries[newEntries.length - 1]
+      return extra?.[1]?.displayName || extra?.[1]?.name || extra?.[0] || 'stack'
+    }
+    for (const [id, card] of newEntries) {
+      if (!card) continue
+      const sig = stackEntryLoopSignature(card)
+      if (!loop.expectedStackSignatures.includes(sig)) {
+        return card.displayName || card.name || id
+      }
+    }
+  }
+
+  return null
+}
+
 /**
  * Evaluates whether the running loop can safely execute its next step or must
- * pause/stop immediately (opponent priority, unexpected prompt, phase/turn change,
- * unavailable action, blocking modal, or game over).
+ * wait for routine priority passes / stop immediately (opponent stack event,
+ * unexpected prompt, phase/turn change, unavailable action, blocking modal,
+ * or game over).
  */
 export function evaluateLoopSafety(loop: ActionLoopState, ctx: LoopSafetyContext): LoopEvaluation {
   const { gameId, game, feedback, playableIds, userRequest, rollbackVoteBlocking, gameEnd, waitingFor } = ctx
@@ -596,9 +714,9 @@ export function evaluateLoopSafety(loop: ActionLoopState, ctx: LoopSafetyContext
     return { kind: 'stop', reason: 'turn_or_step_changed', detail: game.step ?? null }
   }
 
-  const oppPriority = findOpponentPriorityName(game, waitingFor)
-  if (oppPriority) {
-    return { kind: 'stop', reason: 'opponent_priority', detail: oppPriority }
+  const unexpectedStack = detectUnexpectedStackEvent(loop, game, me)
+  if (unexpectedStack !== null) {
+    return { kind: 'stop', reason: 'unexpected_stack', detail: unexpectedStack }
   }
 
   const step = loop.runSteps[loop.stepIndex]
@@ -609,7 +727,7 @@ export function evaluateLoopSafety(loop: ActionLoopState, ctx: LoopSafetyContext
   if (!loop.runSteps.some((s) => s.kind !== 'pass')) {
     return { kind: 'stop', reason: 'non_loopable', detail: 'pass_only' }
   }
-  if (!step || !isValidLoopStep(step)) {
+  if (!isValidLoopStep(step)) {
     return { kind: 'stop', reason: 'non_loopable', detail: step?.label ?? null }
   }
 
@@ -621,7 +739,7 @@ export function evaluateLoopSafety(loop: ActionLoopState, ctx: LoopSafetyContext
     return { kind: 'stop', reason: matched.reason, detail: matched.detail }
   }
 
-  if (!me.hasPriority) {
+  if (!me.hasPriority || findOpponentPriorityName(game, waitingFor) !== null) {
     return { kind: 'wait' }
   }
 
