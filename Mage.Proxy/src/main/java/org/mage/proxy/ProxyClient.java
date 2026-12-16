@@ -551,7 +551,7 @@ public class ProxyClient implements MageClient, CommandContext {
             return false;
         }
         for (PlayerView player : view.getPlayers()) {
-            if (player != null && !player.isControlled() && !player.hasLeft() && player.isHuman()
+            if (player != null && !player.getControlled() && !player.hasLeft() && player.isHuman()
                     && (simManager == null || !simManager.isSimUsername(player.getName()))) {
                 return true;
             }
