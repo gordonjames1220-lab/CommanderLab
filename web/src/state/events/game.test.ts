@@ -521,13 +521,16 @@ describe('game log filtering and default mana mode sync', () => {
     expect(getState().error).toBe('Game not found')
   })
 
-  it('leaves gameChatId on END_GAME_INFO when the match is over', () => {
+  it('leaves gameChatId and clears stale staging/watching table state on END_GAME_INFO when the match is over', () => {
     resetStore()
     vi.mocked(cmds.leaveChat).mockClear()
     setState({
       phase: 'game',
       gameId: 'g-over',
       gameChatId: 'chat-g-over',
+      stagingTableId: 't-over',
+      stagingIsTournament: true,
+      watchingTable: { tableId: 't-over', tableState: 'DUELING' } as never,
       game: makeGameView({ players: [makePlayer({ playerId: 'me', name: 'Me', controlled: true, isHuman: true })] }),
     })
 
@@ -545,5 +548,8 @@ describe('game log filtering and default mana mode sync', () => {
 
     expect(cmds.leaveChat).toHaveBeenCalledWith('chat-g-over')
     expect(getState().gameChatId).toBeNull()
+    expect(getState().watchingTable).toBeNull()
+    expect(getState().stagingTableId).toBeNull()
+    expect(getState().stagingIsTournament).toBe(false)
   })
 })

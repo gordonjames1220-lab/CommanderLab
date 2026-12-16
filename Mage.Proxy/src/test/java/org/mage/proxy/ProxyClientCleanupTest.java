@@ -256,12 +256,34 @@ class ProxyClientCleanupTest {
         client.onGameQuit(humanGameId);
         assertFalse(stub.removedTables.contains(humanTableId), "multi-human table stays alive");
 
+        // When another non-SIM human is still active (including temporarily disconnected with hasLeft=false),
+        // quitting this client's match must not remove the shared table.
+        @SuppressWarnings("unchecked")
+        java.util.concurrent.ConcurrentMap<UUID, Boolean> map =
+                (java.util.concurrent.ConcurrentMap<UUID, Boolean>) get(client, "otherHumanActiveByGame");
+        GameView otherHumanConnectedOrReconnecting = game(
+                player("alice", true, true, false),
+                player("bob", false, true, false),
+                player("Computer", false, false, false));
+        map.put(humanGameId, ProxyClient.hasOtherActiveNonSimHuman(otherHumanConnectedOrReconnecting, null));
+        client.onGameQuit(humanGameId);
+        assertFalse(stub.removedTables.contains(humanTableId), "table stays alive while another human has not left");
+
+        // Once all other humans in the game have conceded/lost (hasLeft=true), quitting removes the owned table.
+        GameView otherHumanLeft = game(
+                player("alice", true, true, false),
+                player("bob", false, true, true),
+                player("Computer", false, false, false));
+        map.put(humanGameId, ProxyClient.hasOtherActiveNonSimHuman(otherHumanLeft, null));
+        client.onGameQuit(humanGameId);
+        assertTrue(stub.removedTables.contains(humanTableId), "table is removed once zero active humans remain");
+
         client.onGameQuit(aiGameId);
         assertTrue(stub.removedTables.contains(aiTableId), "AI-only table is removed when human leaves");
     }
 
     @Test
-    void expireGraceCleansUpAbandonedAiTablesEvenAfterOtherHumanLeftInGameView() throws Exception {
+    void expireGracePreservesDisconnectGraceBehaviorWithoutConcedingOrRemovingTables() throws Exception {
         client = newClient(gateway);
         CleanupStubSession stub = new CleanupStubSession();
         setField(client, "session", stub);
@@ -279,19 +301,19 @@ class ProxyClientCleanupTest {
         @SuppressWarnings("unchecked")
         java.util.concurrent.ConcurrentMap<UUID, Boolean> map =
                 (java.util.concurrent.ConcurrentMap<UUID, Boolean>) get(client, "otherHumanActiveByGame");
-        GameView bobLeft = game(
+        GameView bobStillInGame = game(
                 player("alice", true, true, false),
-                player("bob", false, true, true),
+                player("bob", false, true, false),
                 player("Computer", false, false, false));
-        map.put(podGameId, ProxyClient.hasOtherActiveNonSimHuman(bobLeft, null));
+        map.put(podGameId, ProxyClient.hasOtherActiveNonSimHuman(bobStillInGame, null));
 
         java.lang.reflect.Method expire = ProxyClient.class.getDeclaredMethod("expireGrace");
         expire.setAccessible(true);
         expire.invoke(client);
 
-        assertTrue(stub.concededGames.contains(podGameId));
-        assertTrue(stub.quitMatches.contains(podGameId));
-        assertTrue(stub.removedTables.contains(podTableId));
+        assertFalse(stub.concededGames.contains(podGameId), "disconnect grace must not send CONCEDE");
+        assertFalse(stub.quitMatches.contains(podGameId), "disconnect grace must not quitMatch");
+        assertFalse(stub.removedTables.contains(podTableId), "disconnect grace must not remove owned tables");
     }
 
     private static Object get(Object target, String name) throws Exception {

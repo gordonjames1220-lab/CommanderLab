@@ -235,16 +235,17 @@ public class SimPlayer implements MageClient {
         return false;
     }
 
-    public void stop() {
-        if (!stopped.compareAndSet(false, true)) {
-            return;
-        }
+    /**
+     * Concedes and leaves any active game or staged table, then stops this SIM session.
+     * Invoked only when no human players remain in the match (all conceded/lost) or when
+     * the owner explicitly removes/closes the table.
+     */
+    public void concedeAndStop() {
         boolean wasRunning = running;
-        running = false;
         UUID gid = this.gameId;
         UUID tid = this.tableId;
         UUID room = this.roomId;
-        if (wasRunning && session != null) {
+        if (wasRunning && session != null && !stopped.get()) {
             if (gid != null) {
                 try {
                     session.sendPlayerAction(PlayerAction.CONCEDE, gid, null);
@@ -264,6 +265,15 @@ public class SimPlayer implements MageClient {
                 }
             }
         }
+        stop();
+    }
+
+    public void stop() {
+        if (!stopped.compareAndSet(false, true)) {
+            return;
+        }
+        boolean wasRunning = running;
+        running = false;
         pingTimer.shutdownNow();
         executor.shutdownNow();
         try {
@@ -437,7 +447,7 @@ public class SimPlayer implements MageClient {
                     UUID gid = this.gameId != null ? this.gameId : cb.getObjectId();
                     logger.info("sim " + username + ": no active human players remain in game " + gid + ", conceding and stopping");
                     java.util.function.Consumer<UUID> hook = onNoHumansLeft;
-                    stop();
+                    concedeAndStop();
                     if (hook != null && gid != null) {
                         hook.accept(gid);
                     }

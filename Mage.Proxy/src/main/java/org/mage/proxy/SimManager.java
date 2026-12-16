@@ -103,7 +103,7 @@ final class SimManager {
     private void track(String key, SimPlayer sim, SimRoster.Seat seat) {
         knownSimUsernames.add(sim.getUsername().toLowerCase(java.util.Locale.ROOT));
         sim.setSimNameCheck(this::isSimUsername);
-        sim.setOnNoHumansLeft(this::stopSimsForGame);
+        sim.setOnNoHumansLeft(this::concedeAndStopSimsForGame);
         synchronized (sims) {
             sims.put(key, sim);
         }
@@ -127,29 +127,18 @@ final class SimManager {
         return knownSimUsernames.contains(username.toLowerCase(java.util.Locale.ROOT));
     }
 
-    /** Stops and concedes every SIM seat currently playing in {@code gameId}. */
+    /** Stops every SIM seat currently in {@code gameId} without conceding (e.g., match already finished). */
     void stopSimsForGame(UUID gameId) {
-        if (gameId == null) {
-            return;
-        }
-        java.util.List<SimPlayer> matches = new java.util.ArrayList<>();
-        synchronized (sims) {
-            for (SimPlayer sim : sims.values()) {
-                if (gameId.equals(sim.getGameId())) {
-                    matches.add(sim);
-                }
-            }
-        }
-        for (SimPlayer sim : matches) {
-            try {
-                sim.stop();
-            } catch (Exception ignored) {
-            }
-        }
+        forEachSimInGame(gameId, SimPlayer::stop);
     }
 
-    /** Stops and concedes every SIM seat created for {@code tableId}. */
-    void stopSimsForTable(UUID tableId) {
+    /** Concedes and stops every SIM seat currently playing in {@code gameId}. */
+    void concedeAndStopSimsForGame(UUID gameId) {
+        forEachSimInGame(gameId, SimPlayer::concedeAndStop);
+    }
+
+    /** Concedes and stops every SIM seat created for {@code tableId} (when the table is removed). */
+    void concedeAndStopSimsForTable(UUID tableId) {
         if (tableId == null) {
             return;
         }
@@ -163,7 +152,50 @@ final class SimManager {
         }
         for (SimPlayer sim : matches) {
             try {
+                sim.concedeAndStop();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    /**
+     * Stops local SIM sessions except those still participating in a game with another active human,
+     * preserving ongoing multi-human matches when one proxy session disconnects or expires grace.
+     */
+    void stopSimsExceptOtherHuman(java.util.Map<UUID, Boolean> otherHumanActiveByGame) {
+        java.util.List<SimPlayer> toStop = new java.util.ArrayList<>();
+        synchronized (sims) {
+            for (SimPlayer sim : sims.values()) {
+                UUID gid = sim.getGameId();
+                if (gid != null && otherHumanActiveByGame != null && Boolean.TRUE.equals(otherHumanActiveByGame.get(gid))) {
+                    continue;
+                }
+                toStop.add(sim);
+            }
+        }
+        for (SimPlayer sim : toStop) {
+            try {
                 sim.stop();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void forEachSimInGame(UUID gameId, java.util.function.Consumer<SimPlayer> action) {
+        if (gameId == null) {
+            return;
+        }
+        java.util.List<SimPlayer> matches = new java.util.ArrayList<>();
+        synchronized (sims) {
+            for (SimPlayer sim : sims.values()) {
+                if (gameId.equals(sim.getGameId())) {
+                    matches.add(sim);
+                }
+            }
+        }
+        for (SimPlayer sim : matches) {
+            try {
+                action.accept(sim);
             } catch (Exception ignored) {
             }
         }

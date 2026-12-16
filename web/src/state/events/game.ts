@@ -5,7 +5,7 @@ import { manaPaymentActions } from '../../game/manaPayment'
 import { serverAutoAnswerActions } from '../../game/autoAnswers'
 import { pushServerPreferences } from '../serverPreferences'
 import { getState, setState, addLog } from '../state'
-import { sniffDungeonEntry, sniffSpeedLevel, sniffRoomDoor, enterTableChat, exitTableChat, armRollbackPending, disarmRollbackPending, sniffElimination, sniffOutReason } from '../actions'
+import { sniffDungeonEntry, sniffSpeedLevel, sniffRoomDoor, enterTableChat, exitTableChat, exitTournamentChat, armRollbackPending, disarmRollbackPending, sniffElimination, sniffOutReason } from '../actions'
 import { ingestRollbackServerMessage } from '../rollbackVote'
 import { t as tStatic } from '../../i18n'
 import { saveActiveGame, clearActiveGame, loadActiveGame } from '../persistence'
@@ -396,12 +396,17 @@ export function handleEndGameInfo(data: unknown, objectId?: string | null): void
     if (fresh.gameChatId) {
       void Promise.resolve(cmds.leaveChat(fresh.gameChatId)).catch(() => {})
     }
+    exitTableChat()
+    exitTournamentChat()
     autosaveGameLog(fresh.gameId, end.matchInfo ?? end.gameInfo ?? 'Fin del match')
     clearActiveGame()
     setState({
       game: null,
       gameId: null,
       gameChatId: null,
+      watchingTable: null,
+      stagingTableId: null,
+      stagingIsTournament: false,
       playableIds: [],
       playableWindow: null,
       combat: null,

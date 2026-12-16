@@ -454,7 +454,7 @@ class SimPlayerTest {
     }
 
     @Test
-    void stopConcedesAndQuitsActiveGameOnceBeforeDisconnecting() throws Exception {
+    void stopDoesNotConcedeOrQuitActiveGame() {
         RecordingSession session = new RecordingSession();
         SimPlayer sim = new SimPlayer("sim-000001", session);
         UUID gid = UUID.randomUUID();
@@ -462,6 +462,20 @@ class SimPlayerTest {
 
         sim.stop();
         sim.stop();
+
+        assertTrue(session.stopCalled);
+        assertEquals(Arrays.asList("connectStop:false"), session.calls);
+    }
+
+    @Test
+    void concedeAndStopConcedesAndQuitsActiveGameOnceBeforeDisconnecting() {
+        RecordingSession session = new RecordingSession();
+        SimPlayer sim = new SimPlayer("sim-000001", session);
+        UUID gid = UUID.randomUUID();
+        setField(sim, "gameId", gid);
+
+        sim.concedeAndStop();
+        sim.concedeAndStop();
 
         assertTrue(session.stopCalled);
         assertEquals(Arrays.asList("action:CONCEDE:" + gid, "quitMatch:" + gid, "connectStop:false"), session.calls);
