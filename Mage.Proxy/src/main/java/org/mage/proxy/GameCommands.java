@@ -120,7 +120,9 @@ final class GameCommands {
             case "stopWatching": {
                 UUID gameId = JsonArgs.uuid(args, "gameId", null);
                 ctx.markGameInactive(gameId);
-                ctx.gateway().send(conn, ProxyProtocol.resultJson(action, requestId, ctx.session().stopWatching(gameId), null, null));
+                boolean ok = ctx.session().stopWatching(gameId);
+                ctx.onStopWatching(gameId);
+                ctx.gateway().send(conn, ProxyProtocol.resultJson(action, requestId, ok, null, null));
                 return true;
             }
             case "joinGame": {
@@ -138,7 +140,9 @@ final class GameCommands {
             case "quitMatch": {
                 UUID gameId = JsonArgs.uuid(args, "gameId", null);
                 ctx.markGameInactive(gameId);
-                ctx.gateway().send(conn, ProxyProtocol.resultJson(action, requestId, ctx.session().quitMatch(gameId), null, null));
+                boolean ok = ctx.session().quitMatch(gameId);
+                ctx.onGameQuit(gameId);
+                ctx.gateway().send(conn, ProxyProtocol.resultJson(action, requestId, ok, null, null));
                 return true;
             }
             case "submitDeck": {

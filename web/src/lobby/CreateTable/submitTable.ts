@@ -247,61 +247,68 @@ async function submitTournament(f: SubmitTableForm, io: SubmitTableIO): Promise<
   }
   const tableId = (res.data as { tableId?: string } | null)?.tableId
   if (tableId) {
-    const tournamentBotSeats = effectiveSeatTypes
-      .map((type, idx) => ({ type, idx, cfg: seatConfigs[idx] }))
-      .filter((s) => isNativeAiSeatType(s.type))
-    let botCounter = 1
-    for (const bot of tournamentBotSeats) {
-      const name = botName(botCounter, tournamentBotSeats.length)
-      botCounter++
-      let botDeck: Deck | undefined = undefined
-      if (!isDraftLimited) {
-        const base = resolveSimDeck(f, bot.cfg?.deckName)
-        if (base) {
-          const fixed = await validateDeck(prepareDeckForXMage(base, deckType, gameType))
-          botDeck = fixed ?? undefined
+    try {
+      const tournamentBotSeats = effectiveSeatTypes
+        .map((type, idx) => ({ type, idx, cfg: seatConfigs[idx] }))
+        .filter((s) => isNativeAiSeatType(s.type))
+      let botCounter = 1
+      for (const bot of tournamentBotSeats) {
+        const name = botName(botCounter, tournamentBotSeats.length)
+        botCounter++
+        let botDeck: Deck | undefined = undefined
+        if (!isDraftLimited) {
+          const base = resolveSimDeck(f, bot.cfg?.deckName)
+          if (base) {
+            const fixed = await validateDeck(prepareDeckForXMage(base, deckType, gameType))
+            botDeck = fixed ?? undefined
+          }
+          if (!botDeck) {
+            setError(t('lobby', 'create_err_no_deck'))
+            discardTable(tableId)
+            return
+          }
         }
-        if (!botDeck) {
-          setError(t('lobby', 'create_err_no_deck'))
+        const joinBot = await cmds.joinTournamentTable({
+          tableId,
+          playerName: name,
+          playerType: normalizeSeatType(bot.type),
+          skill: bot.cfg?.skill ?? 2,
+          ...(botDeck ? { deck: botDeck, deckType, gameType } : {}),
+          password: password.trim() || undefined,
+        })
+        if (!joinBot.ok) {
+          const code = joinBot.errorCode
+          const raw = joinBot.error || code || t('errors', 'join_table_failed')
+          setError(tError(raw, 'joinTournamentTable', code) ?? raw)
           discardTable(tableId)
           return
         }
       }
-      const joinBot = await cmds.joinTournamentTable({
-        tableId,
-        playerName: name,
-        playerType: normalizeSeatType(bot.type),
-        skill: bot.cfg?.skill ?? 2,
-        ...(botDeck ? { deck: botDeck, deckType, gameType } : {}),
-        password: password.trim() || undefined,
-      })
-      if (!joinBot.ok) {
-        const code = joinBot.errorCode
-        const raw = joinBot.error || code || t('errors', 'join_table_failed')
-        setError(tError(raw, 'joinTournamentTable', code) ?? raw)
-        discardTable(tableId)
-        return
+      if (f.humanSeat) {
+        const join = await cmds.joinTournamentTable({
+          tableId,
+          playerName: f.username,
+          playerType: 'HUMAN',
+          skill: f.mySkill,
+          ...(finalMyDeck ? { deck: finalMyDeck, deckType, gameType } : {}),
+          password: password.trim() || undefined,
+        })
+        if (!join.ok) {
+          const code = join.errorCode
+          const raw = join.error || code || t('errors','join_table_failed')
+          setError(tError(raw, 'joinTournamentTable', code) ?? raw)
+          discardTable(tableId)
+          return
+        }
+        if (finalMyDeck) {
+          setMyDeck(finalMyDeck)
+        }
       }
-    }
-    if (f.humanSeat) {
-      const join = await cmds.joinTournamentTable({
-        tableId,
-        playerName: f.username,
-        playerType: 'HUMAN',
-        skill: f.mySkill,
-        ...(finalMyDeck ? { deck: finalMyDeck, deckType, gameType } : {}),
-        password: password.trim() || undefined,
-      })
-      if (!join.ok) {
-        const code = join.errorCode
-        const raw = join.error || code || t('errors','join_table_failed')
-        setError(tError(raw, 'joinTournamentTable', code) ?? raw)
-        discardTable(tableId)
-        return
-      }
-      if (finalMyDeck) {
-        setMyDeck(finalMyDeck)
-      }
+    } catch (e) {
+      discardTable(tableId)
+      const err = e as Error & { errorCode?: string }
+      setError(tError(err.message, 'joinTournamentTable', err.errorCode) ?? err.message)
+      return
     }
   }
   io.onClose()
@@ -402,49 +409,56 @@ async function submitMatch(f: SubmitTableForm, io: SubmitTableIO): Promise<void>
 
   const tableId = (res.data as { tableId?: string } | null)?.tableId
   if (tableId) {
-    let botCounter = 1
-    for (const bot of nativeBotSeats) {
-      const name = botName(botCounter, nativeBotSeats.length)
-      botCounter++
-      const botDeck = nativeBotDecks[bot.idx] ?? finalMyDeck ?? DEFAULT_DECK
-      const joinBot = await cmds.joinTable({
-        tableId,
-        playerName: name,
-        playerType: normalizeSeatType(bot.type),
-        skill: bot.cfg?.skill ?? 2,
-        deck: botDeck,
-        deckType,
-        gameType,
-        password: password.trim() || undefined,
-      })
-      if (!joinBot.ok) {
-        const code = joinBot.errorCode
-        const raw = joinBot.error || code || t('errors', 'join_table_failed')
-        setError(tError(raw, 'joinTable', code) ?? raw)
-        discardTable(tableId)
-        return
+    try {
+      let botCounter = 1
+      for (const bot of nativeBotSeats) {
+        const name = botName(botCounter, nativeBotSeats.length)
+        botCounter++
+        const botDeck = nativeBotDecks[bot.idx] ?? finalMyDeck ?? DEFAULT_DECK
+        const joinBot = await cmds.joinTable({
+          tableId,
+          playerName: name,
+          playerType: normalizeSeatType(bot.type),
+          skill: bot.cfg?.skill ?? 2,
+          deck: botDeck,
+          deckType,
+          gameType,
+          password: password.trim() || undefined,
+        })
+        if (!joinBot.ok) {
+          const code = joinBot.errorCode
+          const raw = joinBot.error || code || t('errors', 'join_table_failed')
+          setError(tError(raw, 'joinTable', code) ?? raw)
+          discardTable(tableId)
+          return
+        }
       }
-    }
 
-    if (humanSeat && finalMyDeck) {
-      const join = await cmds.joinTable({
-        tableId,
-        playerName: f.username,
-        playerType: 'HUMAN',
-        skill: f.mySkill,
-        deck: finalMyDeck,
-        deckType,
-        gameType,
-        password: password.trim() || undefined,
-      })
-      if (!join.ok) {
-        const code = join.errorCode
-        const raw = join.error || code || t('errors','join_table_failed')
-        setError(tError(raw, 'joinTable', code) ?? raw)
-        discardTable(tableId)
-        return
+      if (humanSeat && finalMyDeck) {
+        const join = await cmds.joinTable({
+          tableId,
+          playerName: f.username,
+          playerType: 'HUMAN',
+          skill: f.mySkill,
+          deck: finalMyDeck,
+          deckType,
+          gameType,
+          password: password.trim() || undefined,
+        })
+        if (!join.ok) {
+          const code = join.errorCode
+          const raw = join.error || code || t('errors','join_table_failed')
+          setError(tError(raw, 'joinTable', code) ?? raw)
+          discardTable(tableId)
+          return
+        }
+        setMyDeck(finalMyDeck)
       }
-      setMyDeck(finalMyDeck)
+    } catch (e) {
+      discardTable(tableId)
+      const err = e as Error & { errorCode?: string }
+      setError(tError(err.message, 'joinTable', err.errorCode) ?? err.message)
+      return
     }
   }
   io.onClose()
@@ -488,9 +502,16 @@ export async function runDemoTable(
       const data = res.data as { tableId?: string; TableId?: string } | undefined
       const tableId = data?.tableId ?? data?.TableId
       if (tableId) {
-        const started = await cmds.startMatch(tableId)
-        if (started.ok) {
-          await watchUntilSpectating(tableId)
+        try {
+          const started = await cmds.startMatch(tableId)
+          if (started.ok) {
+            await watchUntilSpectating(tableId)
+          } else {
+            discardTable(tableId)
+          }
+        } catch (err) {
+          discardTable(tableId)
+          throw err
         }
       }
       io.onClose()

@@ -666,6 +666,8 @@ export const de: TranslationSchema = {
     staging_leave_table: 'Tisch verlassen',
     staging_remove_table: 'Tisch löschen',
     staging_remove_table_confirm: 'Tisch „{name}“ löschen? Alle Sitzenden werden entfernt.',
+    staging_close_table: 'Tisch schließen',
+    staging_close_table_confirm: 'Laufenden Tisch „{name}“ schließen? Dies beendet das Match und gibt den Tisch frei.',
     staging_return_table: 'Zum Tisch',
     staging_back_hint: 'Zurück zur Lobby, dein Platz bleibt erhalten',
     staging_waiting_player: 'Warte auf Spieler…',

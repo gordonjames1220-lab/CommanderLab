@@ -94,9 +94,10 @@ export default function TableCard({
     && seats.some((s) => s.playerName?.toLowerCase() === username.toLowerCase())
   const canReenter = isMine || mySeat || stagingTableId === tTable.tableId
   const ownerName = tableOwnerName(tTable)
+  const isOwner = !!ownerName && !!username && ownerName.toLowerCase() === username.toLowerCase()
   const inActiveBar = isMine && tTable.tableState !== 'FINISHED'
-  const canRemove = !!onRemove && !isPlaying && tTable.tableState !== 'FINISHED'
-    && !!ownerName && !!username && ownerName.toLowerCase() === username.toLowerCase()
+  const canRemove = !!onRemove && !isPlaying && tTable.tableState !== 'FINISHED' && isOwner
+  const canCloseInProgress = !!onRemove && isPlaying && isOwner
   const watchBlocked = !tTable.spectatorsAllowed && !canReenter
 
   const family = formatFamily(tTable)
@@ -378,6 +379,13 @@ export default function TableCard({
           <IconButton size="sm" icon="trash" data-testid="remove-table"
             className="table-remove-btn"
             label={t('lobby', 'staging_remove_table')}
+            disabled={busyTable === tTable.tableId}
+            onClick={() => onRemove(tTable)} />
+        )}
+        {canCloseInProgress && (
+          <IconButton size="sm" icon="trash" data-testid="close-table"
+            className="table-remove-btn"
+            label={t('lobby', 'staging_close_table')}
             disabled={busyTable === tTable.tableId}
             onClick={() => onRemove(tTable)} />
         )}

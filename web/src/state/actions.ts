@@ -21,6 +21,7 @@ import { manaPaymentActions } from '../game/manaPayment'
 import { serverAutoAnswerActions } from '../game/autoAnswers'
 import { gameplayPreset, PRESET_OWNED_KEYS, type GameplayPresetId } from '../settings/gameplayPresets'
 import { clearActiveGame, saveSmartStops, saveDeckStacksScale, loadDeckStacksScale, DECK_STACKS_SCALE_KEY, saveDeckEditorView, loadDeckEditorView, DECK_EDITOR_VIEW_KEY, saveDeckStacksGroup, loadDeckStacksGroup, DECK_STACKS_GROUP_KEY, saveDeckStacksSort, loadDeckStacksSort, DECK_STACKS_SORT_KEY, saveDeckStacksCopies, loadDeckStacksCopies, DECK_STACKS_COPIES_KEY, saveDeckEditorDrawer, loadDeckEditorDrawer, DECK_EDITOR_DRAWER_KEY, saveDeckStacksSeparateCreatures, loadDeckStacksSeparateCreatures, DECK_STACKS_SEPARATE_CREATURES_KEY, saveActiveDeck, saveFxSettings, saveAudioSettings, saveMusicSettings, saveAppearanceSettings, saveAutoAnswers, saveChoiceMemory, saveManaPayment, savePhaseStops, saveGameplayPreset, applyAppearanceToDocument, APPEARANCE_KEY, FX_SETTINGS_KEY, AUDIO_SETTINGS_KEY, MUSIC_SETTINGS_KEY, AUTO_ANSWERS_KEY, CHOICE_MEMORY_KEY, MANA_PAYMENT_KEY, PHASE_STOPS_KEY, SMART_STOPS_KEY, loadFxSettings, loadAudioSettings, loadMusicSettings, loadAutoAnswers, loadChoiceMemory, loadManaPayment, loadPhaseStops, loadSmartStops } from './persistence'
+import { findOwnedAbandonedTableId } from '../lobby/lobbyUtils'
 import { loadAppearanceSlice } from './slices/settings'
 import { getLanguage } from '../i18n'
 import { translateError } from '../i18n'
@@ -319,14 +320,29 @@ export async function concedeGame(gameId: string) {
 export async function concedeMatch(gameId?: string | null) {
   const s = getState()
   const gid = gameId ?? s.gameId
-  if (gid) {
-    const me = s.game?.players?.find((p) => p.controlled)
-    if (me) {
-      void cmds.sendPlayerAction('CONCEDE', gid)
-      void cmds.quitMatch(gid)
-    }
+  const me = gid ? s.game?.players?.find((p) => p.controlled) : undefined
+  const cleanupTableId = findOwnedAbandonedTableId({
+    tables: s.lobby?.tables,
+    username: s.conn?.username,
+    gameId: gid,
+    players: s.game?.players,
+    watchingTable: s.watchingTable,
+    isSpectating: !me,
+  })
+  returnToLobby({ skipQuitMatch: Boolean(gid && me), skipRemoveTable: true })
+  if (gid && me) {
+    try {
+      await cmds.sendPlayerAction('CONCEDE', gid)
+    } catch {}
+    try {
+      await cmds.quitMatch(gid)
+    } catch {}
   }
-  returnToLobby()
+  if (cleanupTableId && typeof cmds.removeTable === 'function') {
+    try {
+      await cmds.removeTable(cleanupTableId)
+    } catch {}
+  }
 }
 
 export function openRollbackDialog() {
@@ -397,26 +413,40 @@ export function isRollbackPending(s: Pick<AppState, 'rollbackPendingFor' | 'roll
   return s.rollbackPendingAt != null && now - s.rollbackPendingAt < ROLLBACK_PENDING_TTL_MS
 }
 
-export function returnToLobby() {
+export function returnToLobby(opts?: { skipQuitMatch?: boolean; skipRemoveTable?: boolean }) {
   const s = getState()
   const gameId = s.gameId
+  const me = s.game?.players?.find((p) => p.controlled)
+  const cleanupTableId = !opts?.skipRemoveTable
+    ? findOwnedAbandonedTableId({
+        tables: s.lobby?.tables,
+        username: s.conn?.username,
+        gameId,
+        players: s.game?.players,
+        watchingTable: s.watchingTable,
+        isSpectating: !me,
+      })
+    : null
   clearActiveGame()
-  if (gameId) {
-    const me = s.game?.players?.find((p) => p.controlled)
+  let exitPromise: Promise<unknown> = Promise.resolve()
+  if (gameId && !opts?.skipQuitMatch) {
     if (!me) {
-      void cmds.stopWatching(gameId)
+      exitPromise = Promise.resolve(cmds.stopWatching(gameId)).catch(() => {})
     } else {
-      void cmds.quitMatch(gameId)
+      exitPromise = Promise.resolve(cmds.quitMatch(gameId)).catch(() => {})
     }
   }
+  if (cleanupTableId && typeof cmds.removeTable === 'function') {
+    void exitPromise.then(() => Promise.resolve(cmds.removeTable(cleanupTableId)).catch(() => {}))
+  }
   if (s.gameChatId) {
-    void cmds.leaveChat(s.gameChatId)
+    void Promise.resolve(cmds.leaveChat(s.gameChatId)).catch(() => {})
   }
   if (s.watchingTable) {
-    void cmds.leaveTable(s.watchingTable.tableId)
+    void Promise.resolve(cmds.leaveTable?.(s.watchingTable.tableId)).catch(() => {})
   }
   if (s.stagingTableId) {
-    void cmds.leaveTable(s.stagingTableId)
+    void Promise.resolve(cmds.leaveTable?.(s.stagingTableId)).catch(() => {})
   }
   exitTableChat()
   exitTournamentChat()

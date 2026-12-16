@@ -348,6 +348,8 @@ class SimPlayerTest {
         private PlayerAction lastAction;
         private UUID lastActionGame;
         private Object lastActionData;
+        private final java.util.List<String> calls = new java.util.ArrayList<>();
+        private boolean stopCalled = false;
 
         private RecordingSession() {
             super(null);
@@ -370,7 +372,20 @@ class SimPlayerTest {
             lastAction = action;
             lastActionGame = gameId;
             lastActionData = data;
+            calls.add("action:" + action.name() + ":" + gameId);
             return true;
+        }
+
+        @Override
+        public boolean quitMatch(UUID gameId) {
+            calls.add("quitMatch:" + gameId);
+            return true;
+        }
+
+        @Override
+        public synchronized void connectStop(boolean askForReconnect, boolean keepMySessionActive) {
+            stopCalled = true;
+            calls.add("connectStop:" + keepMySessionActive);
         }
     }
 
@@ -395,5 +410,74 @@ class SimPlayerTest {
         assertEquals("127.0.0.1", ProxyClient.normalizeHost("LOCALHOST"));
         assertEquals("127.0.0.1", ProxyClient.normalizeHost("127.0.0.1"));
         assertEquals("beta.xmage.today", ProxyClient.normalizeHost("beta.xmage.today"));
+    }
+
+    private static <T> T allocate(Class<T> type) {
+        try {
+            java.lang.reflect.Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+            f.setAccessible(true);
+            return type.cast(((sun.misc.Unsafe) f.get(null)).allocateInstance(type));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void setField(Object target, String name, Object value) {
+        Class<?> c = target.getClass();
+        while (c != null) {
+            try {
+                java.lang.reflect.Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                f.set(target, value);
+                return;
+            } catch (NoSuchFieldException ignored) {
+                c = c.getSuperclass();
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        throw new IllegalStateException("No field " + name + " on " + target.getClass());
+    }
+
+    private static mage.view.PlayerView playerView(String name, boolean isHuman, boolean hasLeft) {
+        mage.view.PlayerView pv = allocate(mage.view.PlayerView.class);
+        setField(pv, "name", name);
+        setField(pv, "isHuman", isHuman);
+        setField(pv, "hasLeft", hasLeft);
+        return pv;
+    }
+
+    private static mage.view.GameView gameViewWith(mage.view.PlayerView... players) {
+        mage.view.GameView gv = allocate(mage.view.GameView.class);
+        setField(gv, "players", new java.util.ArrayList<>(Arrays.asList(players)));
+        return gv;
+    }
+
+    @Test
+    void stopConcedesAndQuitsActiveGameOnceBeforeDisconnecting() throws Exception {
+        RecordingSession session = new RecordingSession();
+        SimPlayer sim = new SimPlayer("sim-000001", session);
+        UUID gid = UUID.randomUUID();
+        setField(sim, "gameId", gid);
+
+        sim.stop();
+        sim.stop();
+
+        assertTrue(session.stopCalled);
+        assertEquals(Arrays.asList("action:CONCEDE:" + gid, "quitMatch:" + gid, "connectStop:false"), session.calls);
+    }
+
+    @Test
+    void hasActiveNonSimHumanDetectsOnlyLivingNonSimHumans() {
+        mage.view.GameView onlyAi = gameViewWith(
+                playerView("sim-000001", true, false),
+                playerView("Computer", false, false),
+                playerView("Alice", true, true));
+        assertTrue(!SimPlayer.hasActiveNonSimHuman(onlyAi, name -> name != null && name.startsWith("sim-")));
+
+        mage.view.GameView withHuman = gameViewWith(
+                playerView("sim-000001", true, false),
+                playerView("Alice", true, false));
+        assertTrue(SimPlayer.hasActiveNonSimHuman(withHuman, name -> name != null && name.startsWith("sim-")));
     }
 }

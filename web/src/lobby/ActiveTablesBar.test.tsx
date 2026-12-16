@@ -176,4 +176,36 @@ describe('ActiveTablesBar', () => {
     )
     expect(container.querySelector('[data-testid="btn-remove-table"]')).toBeNull()
   })
+
+  it('offers close button only to the owner of an in-progress table and invokes onRemove', () => {
+    const onRemove = vi.fn()
+    const { container, rerender } = render(
+      <ActiveTablesBar
+        tables={[MOCK_DUELING_TABLE]}
+        username="Alice"
+        onOpenStaging={vi.fn()}
+        onStart={vi.fn()}
+        onWatch={vi.fn()}
+        onResume={vi.fn()}
+        onRemove={onRemove}
+      />,
+    )
+    const closeBtn = container.querySelector('[data-testid="btn-close-table"]') as HTMLButtonElement
+    expect(closeBtn).not.toBeNull()
+    fireEvent.click(closeBtn)
+    expect(onRemove).toHaveBeenCalledWith(MOCK_DUELING_TABLE)
+
+    rerender(
+      <ActiveTablesBar
+        tables={[MOCK_DUELING_TABLE]}
+        username="Charlie"
+        onOpenStaging={vi.fn()}
+        onStart={vi.fn()}
+        onWatch={vi.fn()}
+        onResume={vi.fn()}
+        onRemove={onRemove}
+      />,
+    )
+    expect(container.querySelector('[data-testid="btn-close-table"]')).toBeNull()
+  })
 })

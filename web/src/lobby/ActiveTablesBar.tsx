@@ -37,8 +37,9 @@ export default function ActiveTablesBar({ tables, username, busyTable, onOpenSta
         const totalSeats = tTable.seats?.length ?? 0
         const filledSeats = tTable.seats?.filter((s) => !!s.playerName).length ?? 0
         const owner = tableOwnerName(tTable)
-        const canRemove = !!onRemove && !isPlaying && tTable.tableState !== 'FINISHED'
-          && !!owner && !!username && owner.toLowerCase() === username.toLowerCase()
+        const isOwner = !!owner && !!username && owner.toLowerCase() === username.toLowerCase()
+        const canRemove = !!onRemove && !isPlaying && tTable.tableState !== 'FINISHED' && isOwner
+        const canCloseInProgress = !!onRemove && isPlaying && isOwner
 
         return (
           <div key={tTable.tableId} className={`active-table-strip ${statusClass}`}>
@@ -109,6 +110,15 @@ export default function ActiveTablesBar({ tables, username, busyTable, onOpenSta
                   title={t('lobby', 'staging_remove_table')}
                   aria-label={t('lobby', 'staging_remove_table')}>
                   <Icon name="trash" size={13} /> {t('lobby', 'staging_remove_table')}
+                </Button>
+              )}
+              {canCloseInProgress && (
+                <Button variant="soft-danger" size="sm" data-testid="btn-close-table"
+                  disabled={busyTable === tTable.tableId}
+                  onClick={() => onRemove(tTable)}
+                  title={t('lobby', 'staging_close_table')}
+                  aria-label={t('lobby', 'staging_close_table')}>
+                  <Icon name="trash" size={13} /> {t('lobby', 'staging_close_table')}
                 </Button>
               )}
             </div>

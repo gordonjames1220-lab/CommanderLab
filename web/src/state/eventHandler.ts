@@ -28,7 +28,7 @@ import { handleReplayGame, handleReplayUpdate, handleReplayDone } from './events
 import { handleViewLimitedDeck, handleViewSideboard } from './events/views'
 import { notifyStagingRoster } from './stagingSounds'
 import { perfMark } from '../system/perfProbe'
-import { isRollbackPending, cancelPassUntilAffected } from './actions'
+import { isRollbackPending, cancelPassUntilAffected, exitTableChat } from './actions'
 import { applyRollbackOutcome } from './rollbackVote'
 import { onLoopServerEvent } from './loopRunner'
 
@@ -64,18 +64,46 @@ export function handleMessage(msg: ProxyMessage) {
     case 'lobby': {
       const s = getState()
       let updatedWatching = s.watchingTable
+      let nextPhase = s.phase
+      let nextStagingId = s.stagingTableId
+      let nextStagingTourney = s.stagingIsTournament
+      let leftStaleTable = false
       if (s.phase === 'spectating_pending' && s.watchingTable) {
+        const prevWatched = s.lobby?.tables.find((t) => t.tableId === s.watchingTable?.tableId)
         const found = msg.tables.find((t) => t.tableId === s.watchingTable?.tableId)
-        if (found) {
+        if (found && found.tableState !== 'FINISHED') {
           updatedWatching = found
+        } else if (prevWatched && (!found || found.tableState === 'FINISHED')) {
+          updatedWatching = null
+          nextPhase = 'lobby'
+          leftStaleTable = true
         }
       }
-      if (s.phase === 'staging' && s.stagingTableId) {
+      if (s.stagingTableId) {
         const prevStaged = s.lobby?.tables.find((t) => t.tableId === s.stagingTableId)
         const nextStaged = msg.tables.find((t) => t.tableId === s.stagingTableId)
-        notifyStagingRoster(prevStaged, nextStaged, s.conn?.username)
+        if (s.phase === 'staging') {
+          notifyStagingRoster(prevStaged, nextStaged, s.conn?.username)
+        }
+        if (prevStaged && (!nextStaged || nextStaged.tableState === 'FINISHED')) {
+          nextStagingId = null
+          nextStagingTourney = false
+          if (s.phase === 'staging') {
+            nextPhase = 'lobby'
+            leftStaleTable = true
+          }
+        }
       }
-      setState({ lobby: msg, watchingTable: updatedWatching })
+      if (leftStaleTable) {
+        exitTableChat()
+      }
+      setState({
+        lobby: msg,
+        watchingTable: updatedWatching,
+        phase: nextPhase,
+        stagingTableId: nextStagingId,
+        stagingIsTournament: nextStagingTourney,
+      })
       break
     }
     case 'result': {

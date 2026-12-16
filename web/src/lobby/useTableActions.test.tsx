@@ -18,6 +18,7 @@ vi.mock('../net/commands', async (importOriginal) => {
     startTournament: vi.fn(),
     watchTable: vi.fn(),
     removeTable: vi.fn(),
+    quitMatch: vi.fn(),
     joinGame: vi.fn(),
   }
 })
@@ -408,6 +409,28 @@ describe('useTableActions: start/watch/remove errors', () => {
 
     await act(async () => { await result.current.removeTable(matchTable()) })
     expect(getState().stagingTableId).toBe('other')
+  })
+
+  it('quits active games before removing an in-progress DUELING table and clears matching active game state', async () => {
+    vi.mocked(confirmDialog).mockReset().mockResolvedValue(true)
+    vi.mocked(cmds.quitMatch).mockReset().mockResolvedValue({ ok: true } as any)
+    vi.mocked(cmds.removeTable).mockReset().mockResolvedValue({ ok: true } as any)
+    setState({ phase: 'game', gameId: 'g-active', stagingTableId: 't-match' })
+    const dueling = matchTable({ tableState: 'DUELING', tableName: 'Stuck Game', games: ['g-active'] })
+
+    const { result } = renderHook(() => useTableActions({ username: 'player1' } as any))
+    await act(async () => {
+      await result.current.removeTable(dueling)
+    })
+
+    expect(confirmDialog).toHaveBeenCalledWith(
+      t('lobby.staging_close_table_confirm', { name: 'Stuck Game' }),
+      expect.any(Object),
+    )
+    expect(cmds.quitMatch).toHaveBeenCalledWith('g-active')
+    expect(cmds.removeTable).toHaveBeenCalledWith('t-match')
+    expect(getState().gameId).toBeNull()
+    expect(getState().stagingTableId).toBeNull()
   })
 })
 

@@ -392,7 +392,11 @@ export function handleEndGameInfo(data: unknown, objectId?: string | null): void
     || everyoneElseLeft(end.players)
   addLog('partida', matchOver ? (end.matchInfo ?? 'Fin del match') : (end.matchInfo ?? 'Fin de la partida'))
   if (matchOver) {
-    autosaveGameLog(getState().gameId, end.matchInfo ?? end.gameInfo ?? 'Fin del match')
+    const fresh = getState()
+    if (fresh.gameChatId) {
+      void Promise.resolve(cmds.leaveChat(fresh.gameChatId)).catch(() => {})
+    }
+    autosaveGameLog(fresh.gameId, end.matchInfo ?? end.gameInfo ?? 'Fin del match')
     clearActiveGame()
     setState({
       game: null,
@@ -421,7 +425,13 @@ export function handleGameError(data: unknown, objectId: string | null): void {
   const d = data as { message?: string } | string | null
   const text = typeof d === 'string' ? d : (d?.message ?? JSON.stringify(d))
   if (text) {
-    setState({ error: text })
+    const fresh = getState()
+    if (!fresh.game && (!objectId || objectId === fresh.gameId || objectId === fresh.resumingGameId)) {
+      clearActiveGame()
+      setState({ error: text, resumingGameId: null })
+    } else {
+      setState({ error: text })
+    }
     addLog('error', text, objectId ?? undefined)
   }
 }

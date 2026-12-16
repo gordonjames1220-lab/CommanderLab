@@ -10,7 +10,8 @@ import { AI_OPPONENT_DECK, type Deck } from './decks'
 import { normalizeSeatType } from './CreateTable/constants'
 import { tournamentJoinNeedsDeck } from './CreateTable/tableKind'
 import { prepareDeckForXMage } from '../decks/deckNormalize'
-import { isDirectTournamentJoin, withTimeout } from './lobbyUtils'
+import { clearActiveGame } from '../state/persistence'
+import { isDirectTournamentJoin, isInProgressTableState, withTimeout } from './lobbyUtils'
 
 export function useTableActions(conn: ConnectionInfo | null) {
   const [joiningTable, setJoiningTable] = useState<TableView | null>(null)
@@ -240,22 +241,39 @@ export function useTableActions(conn: ConnectionInfo | null) {
   }
 
   const removeTable = async (t: TableView) => {
-    const confirmed = await confirmDialog(tStatic('lobby', 'staging_remove_table_confirm', { name: t.tableName }), {
-      title: tStatic('lobby', 'staging_remove_table'),
-      okLabel: tStatic('lobby', 'staging_remove_table'),
-      danger: true,
-    })
+    const inProgress = isInProgressTableState(t.tableState)
+    const confirmed = await confirmDialog(
+      tStatic('lobby', inProgress ? 'staging_close_table_confirm' : 'staging_remove_table_confirm', { name: t.tableName }),
+      {
+        title: tStatic('lobby', inProgress ? 'staging_close_table' : 'staging_remove_table'),
+        okLabel: tStatic('lobby', inProgress ? 'staging_close_table' : 'staging_remove_table'),
+        danger: true,
+      },
+    )
     if (!confirmed) return
     setBusyTable(t.tableId)
     setState({ error: null })
     setNotice(null)
     try {
+      if (t.tableState !== 'FINISHED' && Array.isArray(t.games)) {
+        for (const gid of t.games) {
+          if (!gid) continue
+          await Promise.resolve(cmds.quitMatch(gid)).catch(() => {})
+        }
+      }
       const res = await withTimeout(cmds.removeTable(t.tableId), 15000, 'removeTable')
       if (!res.ok) {
         setState({ error: translateError(res.error || res.errorCode || 'FAILED', 'removeTable', res.errorCode) })
-      } else if (getState().stagingTableId === t.tableId) {
-        exitTableChat()
-        setState({ stagingTableId: null, stagingIsTournament: false })
+      } else {
+        const cur = getState()
+        if (cur.stagingTableId === t.tableId) {
+          exitTableChat()
+          setState({ stagingTableId: null, stagingIsTournament: false })
+        }
+        if (cur.gameId && Array.isArray(t.games) && t.games.includes(cur.gameId)) {
+          clearActiveGame()
+          setState({ gameId: null, game: null, resumingGameId: null })
+        }
       }
     } catch (e) {
       const err = e as Error & { errorCode?: string }

@@ -3,7 +3,7 @@ import * as cmds from '../../net/commands'
 import { setMyDeck } from '../../state/store'
 import type { Deck } from '../decks'
 import { requestDeckValidation } from '../DeckIssuesDialog'
-import { submitCreateTable, type SubmitTableForm } from './submitTable'
+import { runDemoTable, submitCreateTable, type SubmitTableForm } from './submitTable'
 
 vi.mock('../../net/commands', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../net/commands')>()),
@@ -11,6 +11,8 @@ vi.mock('../../net/commands', async (importOriginal) => ({
   joinTable: vi.fn(),
   createTournamentTable: vi.fn(),
   joinTournamentTable: vi.fn(),
+  startMatch: vi.fn(),
+  watchTable: vi.fn(),
   removeTable: vi.fn(async () => ({ ok: true })),
 }))
 
@@ -324,5 +326,23 @@ describe('untimed createTable NONE default and fallback', () => {
     expect(sentDeck.cards.some((c) => c.cardName === 'Removed Card')).toBe(false)
     expect(sentDeck.cards).toEqual([{ cardName: 'Mountain', setCode: 'M10', cardNumber: '238', amount: 99 }])
     await storage.del('deck-edited-1')
+  })
+
+  it('discards the created table if joinTable throws after createTable', async () => {
+    vi.mocked(cmds.createTable).mockResolvedValueOnce({ ok: true, data: { tableId: 't-abort' } } as never)
+    vi.mocked(cmds.joinTable).mockRejectedValueOnce(new Error('network lost'))
+
+    const dialog = io()
+    await submitCreateTable(form(), dialog)
+    expect(vi.mocked(cmds.removeTable)).toHaveBeenCalledWith('t-abort')
+    expect(dialog.setError).toHaveBeenCalledWith('network lost')
+  })
+
+  it('runDemoTable discards the created table when startMatch fails', async () => {
+    vi.mocked(cmds.createTable).mockResolvedValueOnce({ ok: true, data: { tableId: 't-demo-fail' } } as never)
+    vi.mocked(cmds.startMatch).mockResolvedValueOnce({ ok: false, error: 'boom' } as never)
+
+    await runDemoTable({ skipInitShuffling: true, skipStartingPlayerChoice: true }, { setBusy: vi.fn(), onClose: vi.fn() })
+    expect(vi.mocked(cmds.removeTable)).toHaveBeenCalledWith('t-demo-fail')
   })
 })

@@ -1,4 +1,4 @@
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import TableCard from './TableCard'
 import { setLanguage } from '../i18n'
@@ -158,5 +158,38 @@ describe('TableCard with a deck type the server does not know', () => {
     expect(text).not.toMatch(/deck type missing/i)
     expect(text).toContain('Unknown format')
     expect(text).toContain('Commander Free For All')
+  })
+
+  it('offers close-table button to the owner of a DUELING table and hides it for non-owners', () => {
+    const onRemove = vi.fn()
+    const dueling = tableOf({ tableId: 't-duel', tableState: 'DUELING', controllerName: 'Alice' })
+    const { container, rerender } = render(
+      <TableCard
+        tTable={dueling}
+        users={[]}
+        username="alice"
+        stagingTableId={null}
+        busyTable={null}
+        onRemove={onRemove}
+        {...handlers}
+      />,
+    )
+    const closeBtn = container.querySelector('[data-testid="close-table"]') as HTMLButtonElement
+    expect(closeBtn).not.toBeNull()
+    fireEvent.click(closeBtn)
+    expect(onRemove).toHaveBeenCalledWith(dueling)
+
+    rerender(
+      <TableCard
+        tTable={dueling}
+        users={[]}
+        username="bob"
+        stagingTableId={null}
+        busyTable={null}
+        onRemove={onRemove}
+        {...handlers}
+      />,
+    )
+    expect(container.querySelector('[data-testid="close-table"]')).toBeNull()
   })
 })

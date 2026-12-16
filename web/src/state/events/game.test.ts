@@ -505,4 +505,45 @@ describe('game log filtering and default mana mode sync', () => {
     } as never)
     expect(cmds.sendPlayerAction).toHaveBeenCalledWith('PASS_PRIORITY_CANCEL_ALL_ACTIONS', 'g-skip-sync')
   })
+
+  it('clears resumingGameId and stored active game on GAME_ERROR before any GameView arrives', () => {
+    resetStore()
+    setState({ phase: 'lobby', gameId: 'g-missing', game: null, resumingGameId: 'g-missing' })
+
+    handleMessage({
+      type: 'event',
+      method: 'GAME_ERROR',
+      objectId: 'g-missing',
+      data: { message: 'Game not found' },
+    } as never)
+
+    expect(getState().resumingGameId).toBeNull()
+    expect(getState().error).toBe('Game not found')
+  })
+
+  it('leaves gameChatId on END_GAME_INFO when the match is over', () => {
+    resetStore()
+    vi.mocked(cmds.leaveChat).mockClear()
+    setState({
+      phase: 'game',
+      gameId: 'g-over',
+      gameChatId: 'chat-g-over',
+      game: makeGameView({ players: [makePlayer({ playerId: 'me', name: 'Me', controlled: true, isHuman: true })] }),
+    })
+
+    handleMessage({
+      type: 'event',
+      method: 'END_GAME_INFO',
+      objectId: 'g-over',
+      data: {
+        matchInfo: 'Match over',
+        gameInfo: 'You won',
+        won: true,
+        matchView: { endTime: '2026-12-15T00:00:00Z' },
+      },
+    } as never)
+
+    expect(cmds.leaveChat).toHaveBeenCalledWith('chat-g-over')
+    expect(getState().gameChatId).toBeNull()
+  })
 })

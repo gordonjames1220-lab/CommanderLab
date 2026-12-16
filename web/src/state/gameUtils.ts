@@ -34,6 +34,11 @@ export function everyoneElseLeft(players: readonly PlayerView[] | null | undefin
   return others.length > 0 && others.every((p) => p.hasLeft === true)
 }
 
+/** True when at least one non-controlled human player is still active in the game. */
+export function hasOtherActiveHuman(players: readonly PlayerView[] | null | undefined): boolean {
+  return (players ?? []).some((p) => !p.controlled && p.isHuman === true && p.hasLeft !== true)
+}
+
 export function stringList(value: unknown): string[] {
   if (Array.isArray(value)) return value.map(String).filter(Boolean)
   if (value && typeof value === 'object') return Object.keys(value)

@@ -4,7 +4,7 @@ export { loadConn, saveActiveGame, clearActiveGame, clearActiveDraft, clearActiv
 export type { LogEntry, CombatState, AppState } from './state'
 export { getState, setState } from './state'
 export { useStore, usePhase, useLobby, useGame, useSettings, isBlockingModal, isMulliganDecision } from './selectors'
-export { attachGateway, detachGateway, doConnect, reset } from './gateway'
+export { attachGateway, detachGateway, disconnectAndReset, doConnect, reset } from './gateway'
 export { handleMessage } from './eventHandler'
 export type { RollbackVote, RollbackVoter } from './rollbackVote'
 export { hideRollbackVote, dismissRollbackVote, isRollbackVoteBlocking } from './rollbackVote'

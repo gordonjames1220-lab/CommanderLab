@@ -666,6 +666,8 @@ export const zhs: TranslationSchema = {
     staging_leave_table: '离开桌子',
     staging_remove_table: '删除桌子',
     staging_remove_table_confirm: '删除牌桌“{name}”？已入座的玩家将被移出。',
+    staging_close_table: '关闭牌桌',
+    staging_close_table_confirm: '关闭进行中的牌桌“{name}”？这将结束对局并释放牌桌。',
     staging_return_table: '回到桌子',
     staging_back_hint: '保留座位返回大厅',
     staging_waiting_player: '等待玩家…',

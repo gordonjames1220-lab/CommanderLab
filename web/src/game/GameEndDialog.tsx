@@ -174,7 +174,7 @@ export default function GameEndDialog() {
             <>
               {followGameId && (
                 <>
-                  <Button onClick={returnToLobby}>
+                  <Button onClick={() => returnToLobby()}>
                     {t('game', 'return_to_lobby')}
                   </Button>
                   <Button variant="primary" onClick={() => handleWatchGame(followGameId)}>
@@ -183,7 +183,7 @@ export default function GameEndDialog() {
                 </>
               )}
               {!followGameId && (
-                <Button variant="primary" onClick={returnToLobby}>
+                <Button variant="primary" onClick={() => returnToLobby()}>
                   {t('game', 'return_to_lobby')}
                 </Button>
               )}

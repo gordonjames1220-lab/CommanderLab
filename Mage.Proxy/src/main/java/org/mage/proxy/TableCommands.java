@@ -72,7 +72,8 @@ final class TableCommands {
                     ctx.gateway().send(conn, ProxyProtocol.resultJson(action, requestId, false, ProxyProtocol.ERR_INVALID_ARGUMENT, "tableId required"));
                     return true;
                 }
-                if (!ctx.session().getTable(roomId, tableId).isPresent()) {
+                java.util.Optional<TableView> tableOpt = ctx.session().getTable(roomId, tableId);
+                if (!tableOpt.isPresent()) {
                     ctx.gateway().send(conn, ProxyProtocol.resultJson(action, requestId, true, null, null));
                     return true;
                 }
@@ -80,7 +81,26 @@ final class TableCommands {
                     ctx.gateway().send(conn, ProxyProtocol.resultJson(action, requestId, false, ProxyProtocol.ERR_NOT_AUTHORIZED, "Only the table owner can delete this table"));
                     return true;
                 }
-                ctx.gateway().send(conn, ProxyProtocol.resultJson(action, requestId, ctx.session().removeTable(roomId, tableId), null, null));
+                TableView table = tableOpt.get();
+                if (table.getGames() != null) {
+                    for (UUID gid : table.getGames()) {
+                        if (gid == null) {
+                            continue;
+                        }
+                        ctx.markGameInactive(gid);
+                        if (table.getTableState() != mage.constants.TableState.FINISHED) {
+                            try {
+                                ctx.session().quitMatch(gid);
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    }
+                }
+                boolean removed = ctx.session().removeTable(roomId, tableId);
+                if (removed) {
+                    ctx.onTableRemoved(tableId);
+                }
+                ctx.gateway().send(conn, ProxyProtocol.resultJson(action, requestId, removed, null, null));
                 return true;
             }
             case "startMatch": {

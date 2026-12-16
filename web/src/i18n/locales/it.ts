@@ -666,6 +666,8 @@ export const it: TranslationSchema = {
     staging_leave_table: 'Lascia il tavolo',
     staging_remove_table: 'Elimina il tavolo',
     staging_remove_table_confirm: 'Eliminare il tavolo "{name}"? Chi è seduto verrà rimosso.',
+    staging_close_table: 'Chiudi tavolo',
+    staging_close_table_confirm: 'Chiudere il tavolo in corso "{name}"? Questo termina la partita e libera il tavolo.',
     staging_return_table: 'Vai al tavolo',
     staging_back_hint: 'Torna alla lobby mantenendo il posto',
     staging_waiting_player: 'In attesa di giocatore…',

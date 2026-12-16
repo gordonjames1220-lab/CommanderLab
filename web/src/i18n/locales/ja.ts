@@ -666,6 +666,8 @@ export const ja: TranslationSchema = {
     staging_leave_table: 'テーブルを退出',
     staging_remove_table: 'テーブルを削除',
     staging_remove_table_confirm: 'テーブル「{name}」を削除しますか？着席中のプレイヤーは退出させられます。',
+    staging_close_table: 'テーブルを閉じる',
+    staging_close_table_confirm: '進行中のテーブル「{name}」を閉じますか？マッチが終了し、テーブルが解放されます。',
     staging_return_table: 'テーブルへ戻る',
     staging_back_hint: '席を保持したままロビーへ戻る',
     staging_waiting_player: 'プレイヤー待ち…',

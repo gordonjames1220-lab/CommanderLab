@@ -666,6 +666,8 @@ export const pt: TranslationSchema = {
     staging_leave_table: 'Sair da mesa',
     staging_remove_table: 'Excluir mesa',
     staging_remove_table_confirm: 'Excluir a mesa "{name}"? Quem estiver sentado será removido.',
+    staging_close_table: 'Fechar mesa',
+    staging_close_table_confirm: 'Fechar a mesa em andamento "{name}"? Isso encerra a partida e libera a mesa.',
     staging_return_table: 'Ir para a mesa',
     staging_back_hint: 'Voltar ao lobby mantendo seu assento',
     staging_waiting_player: 'Aguardando jogador…',

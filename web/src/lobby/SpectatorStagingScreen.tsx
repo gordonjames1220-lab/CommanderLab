@@ -344,6 +344,7 @@ export default function SpectatorStagingScreen({
             const code = (jr as { errorCode?: string }).errorCode
             const raw = jr.error || code || ''
             setState({ error: translateError(raw, 'joinTable', code) })
+            void cmds.removeTable(newTableId)
             return
           }
         }

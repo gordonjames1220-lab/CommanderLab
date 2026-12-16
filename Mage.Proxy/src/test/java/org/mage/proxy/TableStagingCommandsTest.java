@@ -105,6 +105,7 @@ class TableStagingCommandsTest {
         boolean tableExists = true;
         boolean owner = true;
         UUID removedTable;
+        final List<UUID> quitGames = new ArrayList<>();
 
         @Override
         public java.util.Optional<mage.view.TableView> getTable(UUID roomId, UUID tableId) {
@@ -124,6 +125,17 @@ class TableStagingCommandsTest {
         @Override
         public boolean isTableOwner(UUID roomId, UUID tableId) {
             return owner;
+        }
+
+        @Override
+        public boolean quitMatch(UUID gameId) {
+            quitGames.add(gameId);
+            return true;
+        }
+
+        @Override
+        public boolean stopWatching(UUID gameId) {
+            return true;
         }
 
         @Override
@@ -155,6 +167,9 @@ class TableStagingCommandsTest {
         final StubSession session = new StubSession();
         final CapturingGateway gateway = new CapturingGateway();
         final java.util.List<UUID> activeGames = new java.util.ArrayList<>();
+        final java.util.List<UUID> quitHookGames = new java.util.ArrayList<>();
+        final java.util.List<UUID> stopWatchHookGames = new java.util.ArrayList<>();
+        final java.util.List<UUID> removedHookTables = new java.util.ArrayList<>();
 
         @Override
         public SessionImpl session() {
@@ -191,6 +206,21 @@ class TableStagingCommandsTest {
         @Override
         public void markGameInactive(UUID gameId) {
             activeGames.remove(gameId);
+        }
+
+        @Override
+        public void onGameQuit(UUID gameId) {
+            quitHookGames.add(gameId);
+        }
+
+        @Override
+        public void onStopWatching(UUID gameId) {
+            stopWatchHookGames.add(gameId);
+        }
+
+        @Override
+        public void onTableRemoved(UUID tableId) {
+            removedHookTables.add(tableId);
         }
 
         @Override
@@ -448,5 +478,26 @@ class TableStagingCommandsTest {
         GameCommands.handle("sendPlayerAction", null, "a5",
                 args("{\"gameId\":\"" + GAME + "\",\"action\":\"REQUEST_PERMISSION_TO_SEE_HAND_CARDS\"}"), ctx);
         assertEquals(java.util.Collections.singletonList("select"), ctx.replay.replay(GAME));
+    }
+
+    @Test
+    void quitMatchAndStopWatchingTriggerCleanupHooks() throws Exception {
+        StubCtx ctx = new StubCtx();
+        ctx.markGameActive(GAME);
+
+        GameCommands.handle("quitMatch", null, "q1", args("{\"gameId\":\"" + GAME + "\"}"), ctx);
+        assertTrue(ctx.activeGames.isEmpty());
+        assertEquals(java.util.Collections.singletonList(GAME), ctx.session.quitGames);
+        assertEquals(java.util.Collections.singletonList(GAME), ctx.quitHookGames);
+
+        GameCommands.handle("stopWatching", null, "w1", args("{\"gameId\":\"" + GAME + "\"}"), ctx);
+        assertEquals(java.util.Collections.singletonList(GAME), ctx.stopWatchHookGames);
+    }
+
+    @Test
+    void removeTableNotifiesOnTableRemovedHook() throws Exception {
+        StubCtx ctx = new StubCtx();
+        TableCommands.handle("removeTable", null, "rt5", args("{\"tableId\":\"" + TABLE + "\"}"), ctx);
+        assertEquals(java.util.Collections.singletonList(TABLE), ctx.removedHookTables);
     }
 }

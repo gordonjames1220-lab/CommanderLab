@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ALREADY_CONNECTED_RETRIES, doConnect, getGateway, reset } from './gateway'
+import { ALREADY_CONNECTED_RETRIES, disconnectAndReset, doConnect, getGateway, reset } from './gateway'
 import { loadResumeToken, saveResumeToken, type ConnectionInfo } from './persistence'
 import { getState } from './state'
 import * as cmds from '../net/commands'
@@ -312,5 +312,16 @@ describe('doConnect — intentos concurrentes', () => {
 
     resolveChat('room-1')
     await done
+  })
+
+  it('disconnectAndReset sends disconnect command before resetting state', async () => {
+    const p = doConnect('localhost', 8787, 'localhost', 17171, 'u', 'p')
+    FakeWebSocket.instances[0].triggerOpen()
+    await vi.advanceTimersByTimeAsync(100)
+    await p
+
+    await disconnectAndReset()
+    expect(cmds.disconnect).toHaveBeenCalledTimes(1)
+    expect(getState().phase).toBe('idle')
   })
 })

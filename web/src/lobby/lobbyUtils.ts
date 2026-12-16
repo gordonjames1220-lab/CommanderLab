@@ -1,6 +1,7 @@
-import type { TableView, UsersView } from '../net/types'
+import type { PlayerView, TableView, UsersView } from '../net/types'
 import { t as tStatic } from '../i18n'
 import { knownDeckType } from './formatFamily'
+import { hasOtherActiveHuman } from '../state/gameUtils'
 
 export type LobbyTab = 'tables' | 'decks' | 'community' | 'matches' | 'ranking'
 
@@ -203,6 +204,64 @@ export function isUserInGame(infoGames?: string | null): boolean {
 
 export function tableOwnerName(t: TableView): string {
   return (t.controllerName ?? '').split(',')[0].trim()
+}
+
+export function isTableOwner(table: Pick<TableView, 'controllerName'> | null | undefined, username?: string | null): boolean {
+  if (!table || !username) return false
+  const owner = (table.controllerName ?? '').split(',')[0].trim().toLowerCase()
+  return owner !== '' && owner === username.trim().toLowerCase()
+}
+
+export function isInProgressTableState(tableState?: string | null): boolean {
+  return tableState === 'DUELING'
+    || tableState === 'SIDEBOARDING'
+    || tableState === 'STARTING'
+    || tableState === 'DRAFTING'
+    || tableState === 'CONSTRUCTING'
+}
+
+export function tableHasAnyHumanSeat(table: Pick<TableView, 'seats'> | null | undefined): boolean {
+  return tableHasOtherHumanSeat(table, undefined)
+}
+
+export function tableHasOtherHumanSeat(table: Pick<TableView, 'seats'> | null | undefined, username?: string | null): boolean {
+  const norm = username?.trim().toLowerCase() ?? ''
+  return (table?.seats ?? []).some((seat) => {
+    const name = seat.playerName?.trim()
+    if (!name) return false
+    if (norm && name.toLowerCase() === norm) return false
+    return !seat.playerType || seat.playerType.toUpperCase() === 'HUMAN'
+  })
+}
+
+/**
+ * Returns the tableId of an unfinished table owned by {@code username} that is safe
+ * to remove when {@code username} leaves/abandons {@code gameId} because no other
+ * active human players remain in the game or at the table.
+ */
+export function findOwnedAbandonedTableId(params: {
+  tables?: readonly TableView[] | null
+  username?: string | null
+  gameId?: string | null
+  players?: readonly PlayerView[] | null
+  watchingTable?: TableView | null
+  isSpectating?: boolean
+}): string | null {
+  const { tables, username, gameId, players, watchingTable, isSpectating = false } = params
+  if (!username) return null
+  const table = (gameId ? (tables ?? []).find((t) => t.games?.includes(gameId)) : undefined) ?? watchingTable ?? undefined
+  if (!table || table.tableState === 'FINISHED') return null
+  if (!isTableOwner(table, username)) return null
+  if (isSpectating) {
+    if (players && players.length > 0) {
+      return players.some((p) => p.isHuman === true && p.hasLeft !== true) ? null : table.tableId
+    }
+    return tableHasAnyHumanSeat(table) ? null : table.tableId
+  }
+  if (players && players.length > 0) {
+    return hasOtherActiveHuman(players) ? null : table.tableId
+  }
+  return tableHasOtherHumanSeat(table, username) ? null : table.tableId
 }
 
 /** Comprueba si el usuario conectado es el creador o un jugador de la mesa. */

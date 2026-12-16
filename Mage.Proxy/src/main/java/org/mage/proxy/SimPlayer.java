@@ -87,7 +87,11 @@ public class SimPlayer implements MageClient {
     private volatile boolean running = true;
     private volatile boolean everConnected = false;
     private volatile boolean reconnecting = false;
+    private volatile boolean everSawActiveHuman = false;
+    private final java.util.concurrent.atomic.AtomicBoolean stopped = new java.util.concurrent.atomic.AtomicBoolean(false);
     private volatile Runnable onStopped = null;
+    private volatile java.util.function.Predicate<String> simNameCheck = name -> false;
+    private volatile java.util.function.Consumer<UUID> onNoHumansLeft = null;
     private volatile long lastGameEventAt = 0;
     private volatile UUID roomId;
     private volatile UUID tableId;
@@ -202,9 +206,64 @@ public class SimPlayer implements MageClient {
         this.onStopped = onStopped;
     }
 
+    void setSimNameCheck(java.util.function.Predicate<String> simNameCheck) {
+        this.simNameCheck = simNameCheck != null ? simNameCheck : name -> false;
+    }
+
+    void setOnNoHumansLeft(java.util.function.Consumer<UUID> onNoHumansLeft) {
+        this.onNoHumansLeft = onNoHumansLeft;
+    }
+
+    UUID getTableId() {
+        return tableId;
+    }
+
+    UUID getGameId() {
+        return gameId;
+    }
+
+    static boolean hasActiveNonSimHuman(GameView view, java.util.function.Predicate<String> isSimName) {
+        if (view == null || view.getPlayers() == null) {
+            return false;
+        }
+        for (PlayerView player : view.getPlayers()) {
+            if (player != null && !player.hasLeft() && player.isHuman()
+                    && (isSimName == null || !isSimName.test(player.getName()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void stop() {
+        if (!stopped.compareAndSet(false, true)) {
+            return;
+        }
         boolean wasRunning = running;
         running = false;
+        UUID gid = this.gameId;
+        UUID tid = this.tableId;
+        UUID room = this.roomId;
+        if (wasRunning && session != null) {
+            if (gid != null) {
+                try {
+                    session.sendPlayerAction(PlayerAction.CONCEDE, gid, null);
+                } catch (Exception ignored) {
+                }
+                try {
+                    session.quitMatch(gid);
+                } catch (Exception ignored) {
+                }
+            } else if (tid != null) {
+                try {
+                    UUID r = room != null ? room : session.getMainRoomId();
+                    if (r != null) {
+                        session.leaveTable(r, tid);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
         pingTimer.shutdownNow();
         executor.shutdownNow();
         try {
@@ -369,6 +428,21 @@ public class SimPlayer implements MageClient {
             if (cb.getObjectId() != null && cb.getMethod().name().startsWith("GAME_")
                     || cb.getMethod() == ClientCallbackMethod.START_GAME) {
                 lastGameEventAt = System.currentTimeMillis();
+            }
+            GameView view = GameActivity.viewOf(data);
+            if (view != null && view.getPlayers() != null && !view.getPlayers().isEmpty()) {
+                if (hasActiveNonSimHuman(view, simNameCheck)) {
+                    everSawActiveHuman = true;
+                } else if (everSawActiveHuman && running) {
+                    UUID gid = this.gameId != null ? this.gameId : cb.getObjectId();
+                    logger.info("sim " + username + ": no active human players remain in game " + gid + ", conceding and stopping");
+                    java.util.function.Consumer<UUID> hook = onNoHumansLeft;
+                    stop();
+                    if (hook != null && gid != null) {
+                        hook.accept(gid);
+                    }
+                    return;
+                }
             }
             switch (cb.getMethod()) {
                 case START_GAME:

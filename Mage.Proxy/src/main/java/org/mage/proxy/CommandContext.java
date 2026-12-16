@@ -26,6 +26,18 @@ interface CommandContext {
     /** The player left or stopped watching the game. */
     void markGameInactive(UUID gameId);
 
+    /** Called after quitMatch(gameId) so AI-only games/tables owned by this session can be cleaned up. */
+    default void onGameQuit(UUID gameId) {
+    }
+
+    /** Called after stopWatching(gameId) so AI-only demo tables owned by this session can be cleaned up. */
+    default void onStopWatching(UUID gameId) {
+    }
+
+    /** Called after removeTable(tableId) succeeds so any remaining SIM seats for that table stop cleanly. */
+    default void onTableRemoved(UUID tableId) {
+    }
+
     /**
      * Takes the cached open prompt of a game out before the player's answer is sent (only a
      * GAME_SELECT when {@code onlySelect}); null when there is none.

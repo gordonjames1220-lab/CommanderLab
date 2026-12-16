@@ -17,6 +17,8 @@ final class SimManager {
     private final Consumer<String> errorSink;
     private final SimRoster roster;
     private final java.util.Map<String, SimPlayer> sims = new java.util.HashMap<>();
+    private final java.util.Set<String> knownSimUsernames = java.util.Collections.synchronizedSet(
+            new java.util.LinkedHashSet<String>());
     private volatile String owner = null;
     // Compartido por TODAS las instancias de SimManager del proceso (una por
     // sesión/ProxyClient). Antes era un contador por instancia (siempre
@@ -99,17 +101,71 @@ final class SimManager {
     static final long RESTORED_IDLE_STOP_MS = 60_000;
 
     private void track(String key, SimPlayer sim, SimRoster.Seat seat) {
+        knownSimUsernames.add(sim.getUsername().toLowerCase(java.util.Locale.ROOT));
+        sim.setSimNameCheck(this::isSimUsername);
+        sim.setOnNoHumansLeft(this::stopSimsForGame);
         synchronized (sims) {
             sims.put(key, sim);
         }
+        sim.setOnStopped(() -> {
+            if (roster != null && seat != null) {
+                roster.remove(seat.username);
+            }
+            synchronized (sims) {
+                sims.remove(key, sim);
+            }
+        });
         if (roster != null && seat != null) {
             roster.add(seat);
-            sim.setOnStopped(() -> {
-                roster.remove(seat.username);
-                synchronized (sims) {
-                    sims.remove(key, sim);
+        }
+    }
+
+    boolean isSimUsername(String username) {
+        if (username == null) {
+            return false;
+        }
+        return knownSimUsernames.contains(username.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /** Stops and concedes every SIM seat currently playing in {@code gameId}. */
+    void stopSimsForGame(UUID gameId) {
+        if (gameId == null) {
+            return;
+        }
+        java.util.List<SimPlayer> matches = new java.util.ArrayList<>();
+        synchronized (sims) {
+            for (SimPlayer sim : sims.values()) {
+                if (gameId.equals(sim.getGameId())) {
+                    matches.add(sim);
                 }
-            });
+            }
+        }
+        for (SimPlayer sim : matches) {
+            try {
+                sim.stop();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    /** Stops and concedes every SIM seat created for {@code tableId}. */
+    void stopSimsForTable(UUID tableId) {
+        if (tableId == null) {
+            return;
+        }
+        java.util.List<SimPlayer> matches = new java.util.ArrayList<>();
+        synchronized (sims) {
+            for (SimPlayer sim : sims.values()) {
+                if (tableId.equals(sim.getTableId())) {
+                    matches.add(sim);
+                }
+            }
+        }
+        for (SimPlayer sim : matches) {
+            try {
+                sim.stop();
+            } catch (Exception ignored) {
+            }
         }
     }
 
@@ -209,6 +265,7 @@ final class SimManager {
             } catch (Exception ignored) {
             }
         }
+        knownSimUsernames.clear();
     }
 
     /** SIM seats this session is keeping logged in, for the admin diagnostics. */

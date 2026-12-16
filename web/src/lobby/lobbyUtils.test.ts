@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { formatSeatHistory, getMyActiveTables, isDirectTournamentJoin, isMyTable, isUserInGame, tableOwnerName } from './lobbyUtils'
+import {
+  findOwnedAbandonedTableId,
+  formatSeatHistory,
+  getMyActiveTables,
+  isDirectTournamentJoin,
+  isInProgressTableState,
+  isMyTable,
+  isTableOwner,
+  isUserInGame,
+  tableHasAnyHumanSeat,
+  tableHasOtherHumanSeat,
+  tableOwnerName,
+} from './lobbyUtils'
 import type { TableView } from '../net/types'
 
 function table(over: Partial<TableView>): TableView {
@@ -104,5 +116,92 @@ describe('isMyTable owner match', () => {
 describe('tableOwnerName', () => {
   it('returns the first controller name, trimmed', () => {
     expect(tableOwnerName(table({ controllerName: ' host , guest ' }))).toBe('host')
+  })
+})
+
+describe('abandoned table ownership and human seat helpers', () => {
+  it('detects table ownership case-insensitively and in-progress states', () => {
+    const t = table({ controllerName: 'Alice, Bob', tableState: 'DUELING' })
+    expect(isTableOwner(t, ' alice ')).toBe(true)
+    expect(isTableOwner(t, 'Bob')).toBe(false)
+    expect(isInProgressTableState('DUELING')).toBe(true)
+    expect(isInProgressTableState('SIDEBOARDING')).toBe(true)
+    expect(isInProgressTableState('WAITING')).toBe(false)
+    expect(isInProgressTableState('FINISHED')).toBe(false)
+  })
+
+  it('distinguishes AI-only tables from multi-human tables', () => {
+    const aiOnly = table({
+      tableId: 't-ai',
+      controllerName: 'Alice',
+      tableState: 'DUELING',
+      games: ['g-1'],
+      seats: [
+        { seatIndex: 0, playerName: 'Alice', playerType: 'HUMAN' },
+        { seatIndex: 1, playerName: 'Bot', playerType: 'COMPUTER_MAD' },
+      ],
+    })
+    const twoHumans = table({
+      tableId: 't-2h',
+      controllerName: 'Alice',
+      tableState: 'DUELING',
+      games: ['g-2'],
+      seats: [
+        { seatIndex: 0, playerName: 'Alice', playerType: 'HUMAN' },
+        { seatIndex: 1, playerName: 'Bob', playerType: 'HUMAN' },
+      ],
+    })
+    const allAiWatched = table({
+      tableId: 't-watch',
+      controllerName: 'Alice',
+      tableState: 'DUELING',
+      games: ['g-3'],
+      seats: [
+        { seatIndex: 0, playerName: 'Bot 1', playerType: 'COMPUTER_MAD' },
+        { seatIndex: 1, playerName: 'Bot 2', playerType: 'COMPUTER_MAD' },
+      ],
+    })
+    expect(tableHasAnyHumanSeat(aiOnly)).toBe(true)
+    expect(tableHasOtherHumanSeat(aiOnly, 'Alice')).toBe(false)
+    expect(tableHasOtherHumanSeat(twoHumans, 'Alice')).toBe(true)
+
+    expect(
+      findOwnedAbandonedTableId({
+        tables: [aiOnly],
+        username: 'Alice',
+        gameId: 'g-1',
+        players: [
+          { playerId: 'p1', name: 'Alice', controlled: true, isHuman: true, hasLeft: false } as never,
+          { playerId: 'p2', name: 'Bot', controlled: false, isHuman: false, hasLeft: false } as never,
+        ],
+      }),
+    ).toBe('t-ai')
+    expect(
+      findOwnedAbandonedTableId({
+        tables: [twoHumans],
+        username: 'Alice',
+        gameId: 'g-2',
+        players: [
+          { playerId: 'p1', name: 'Alice', controlled: true, isHuman: true, hasLeft: false } as never,
+          { playerId: 'p2', name: 'Bob', controlled: false, isHuman: true, hasLeft: false } as never,
+        ],
+      }),
+    ).toBeNull()
+    expect(
+      findOwnedAbandonedTableId({
+        tables: [twoHumans],
+        username: 'Alice',
+        gameId: 'g-2',
+      }),
+    ).toBeNull()
+    expect(
+      findOwnedAbandonedTableId({
+        tables: [allAiWatched],
+        username: 'Alice',
+        gameId: 'g-3',
+        watchingTable: allAiWatched,
+        isSpectating: true,
+      }),
+    ).toBe('t-watch')
   })
 })

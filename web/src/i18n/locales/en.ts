@@ -664,6 +664,8 @@ export const en = {
     staging_leave_table: 'Leave table',
     staging_remove_table: 'Delete table',
     staging_remove_table_confirm: 'Delete the table "{name}"? Anyone seated will be removed.',
+    staging_close_table: 'Close table',
+    staging_close_table_confirm: 'Close the in-progress table "{name}"? This ends the match and frees the table.',
     staging_return_table: 'Return to table',
     staging_back_hint: 'Back to lobby keeping your seat',
     staging_waiting_player: 'Waiting for player…',

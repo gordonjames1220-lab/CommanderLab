@@ -9,9 +9,11 @@ import * as cmds from '../net/commands'
 vi.mock('../net/commands', () => ({
   setGateway: vi.fn(),
   getGateway: vi.fn(),
-  quitMatch: vi.fn(),
-  stopWatching: vi.fn(),
-  leaveChat: vi.fn(),
+  quitMatch: vi.fn().mockResolvedValue({ ok: true }),
+  stopWatching: vi.fn().mockResolvedValue({ ok: true }),
+  leaveChat: vi.fn().mockResolvedValue({ ok: true }),
+  removeTable: vi.fn().mockResolvedValue({ ok: true }),
+  leaveTable: vi.fn().mockResolvedValue({ ok: true }),
   sendPlayerAction: vi.fn().mockResolvedValue({ ok: true }),
   submitDeck: vi.fn().mockResolvedValue({ ok: true }),
   getGameChatId: vi.fn().mockResolvedValue(null),
@@ -163,5 +165,120 @@ describe('sniffElimination', () => {
   it('ignora texto que no es una derrota', () => {
     sniffElimination('Me attacks Opp with Grizzly Bears', 'game-1')
     expect(getState().elimination).toBeNull()
+  })
+})
+
+describe('abandoned AI-only table cleanup on concedeMatch / returnToLobby', () => {
+  const aiOnlyTable = {
+    tableId: 't-ai',
+    tableName: 'Solo AI',
+    controllerName: 'Me',
+    gameType: 'Commander Free For All',
+    deckType: 'Commander',
+    additionalInfoShort: '',
+    additionalInfoFull: '',
+    createTime: 0,
+    tableState: 'DUELING',
+    skillLevel: 'CASUAL',
+    tableStateText: '',
+    seatsInfo: '',
+    isTournament: false,
+    seats: [
+      { playerName: 'Me', playerType: 'HUMAN' },
+      { playerName: 'Bot 1', playerType: 'COMPUTER_MAD' },
+    ],
+    games: ['game-1'],
+    quitRatio: '',
+    minimumRating: '',
+    limited: false,
+    rated: false,
+    passworded: false,
+    spectatorsAllowed: true,
+  } as any
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    reset()
+  })
+
+  it('concedeMatch removes owned AI-only table after CONCEDE and quitMatch', async () => {
+    setState({
+      phase: 'game',
+      conn: { wsHost: 'localhost', proxyPort: 8787, serverHost: 'localhost', port: 17171, username: 'Me', password: '' },
+      gameId: 'game-1',
+      lobby: { type: 'lobby', tables: [aiOnlyTable], users: [], chatMessages: [] } as never,
+      game: makeGameView({
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Me', controlled: true, isHuman: true }),
+          makePlayer({ playerId: 'p2', name: 'Bot 1', controlled: false, isHuman: false }),
+        ],
+      }),
+    })
+
+    await concedeMatch('game-1')
+
+    expect(cmds.sendPlayerAction).toHaveBeenCalledWith('CONCEDE', 'game-1')
+    expect(cmds.quitMatch).toHaveBeenCalledWith('game-1')
+    expect(cmds.removeTable).toHaveBeenCalledWith('t-ai')
+    expect(getState().phase).toBe('lobby')
+  })
+
+  it('concedeMatch does not remove table when another active human remains', async () => {
+    const multiHumanTable = {
+      ...aiOnlyTable,
+      tableId: 't-multi',
+      seats: [
+        { playerName: 'Me', playerType: 'HUMAN' },
+        { playerName: 'Alice', playerType: 'HUMAN' },
+        { playerName: 'Bot 1', playerType: 'COMPUTER_MAD' },
+      ],
+    }
+    setState({
+      phase: 'game',
+      conn: { wsHost: 'localhost', proxyPort: 8787, serverHost: 'localhost', port: 17171, username: 'Me', password: '' },
+      gameId: 'game-1',
+      lobby: { type: 'lobby', tables: [multiHumanTable], users: [], chatMessages: [] } as never,
+      game: makeGameView({
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Me', controlled: true, isHuman: true }),
+          makePlayer({ playerId: 'p2', name: 'Alice', controlled: false, isHuman: true, hasLeft: false }),
+          makePlayer({ playerId: 'p3', name: 'Bot 1', controlled: false, isHuman: false }),
+        ],
+      }),
+    })
+
+    await concedeMatch('game-1')
+
+    expect(cmds.sendPlayerAction).toHaveBeenCalledWith('CONCEDE', 'game-1')
+    expect(cmds.quitMatch).toHaveBeenCalledWith('game-1')
+    expect(cmds.removeTable).not.toHaveBeenCalled()
+  })
+
+  it('returnToLobby removes owned AI-only watched table on stopWatching', async () => {
+    const watchedAiTable = {
+      ...aiOnlyTable,
+      tableId: 't-watch',
+      seats: [
+        { playerName: 'Bot 1', playerType: 'COMPUTER_MAD' },
+        { playerName: 'Bot 2', playerType: 'COMPUTER_MAD' },
+      ],
+    }
+    setState({
+      phase: 'game',
+      conn: { wsHost: 'localhost', proxyPort: 8787, serverHost: 'localhost', port: 17171, username: 'Me', password: '' },
+      gameId: 'game-1',
+      watchingTable: watchedAiTable,
+      lobby: { type: 'lobby', tables: [watchedAiTable], users: [], chatMessages: [] } as never,
+      game: makeGameView({
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Bot 1', controlled: false, isHuman: false }),
+          makePlayer({ playerId: 'p2', name: 'Bot 2', controlled: false, isHuman: false }),
+        ],
+      }),
+    })
+
+    returnToLobby()
+    await vi.waitFor(() => expect(cmds.removeTable).toHaveBeenCalledWith('t-watch'))
+    expect(cmds.stopWatching).toHaveBeenCalledWith('game-1')
   })
 })

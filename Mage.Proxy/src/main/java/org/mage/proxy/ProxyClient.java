@@ -3,16 +3,22 @@ package org.mage.proxy;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import mage.constants.PlayerAction;
+import mage.constants.TableState;
 import mage.interfaces.MageClient;
 import mage.interfaces.callback.ClientCallback;
 import mage.interfaces.callback.ClientCallbackMethod;
 import mage.interfaces.callback.ClientCallbackType;
+import mage.players.PlayerType;
 import mage.players.net.UserData;
 import mage.remote.Connection;
 import mage.remote.SessionImpl;
 import mage.utils.MageVersion;
 import mage.view.GameEndView;
 import mage.view.GameView;
+import mage.view.PlayerView;
+import mage.view.SeatView;
+import mage.view.TableView;
 import org.java_websocket.WebSocket;
 
 import java.io.IOException;
@@ -83,6 +89,8 @@ public class ProxyClient implements MageClient, CommandContext {
 
     private final SessionGames games = new SessionGames();
     private final GameActivity gameActivity = new GameActivity();
+    /** Latest observed presence of another active non-SIM human per gameId. */
+    private final java.util.concurrent.ConcurrentMap<UUID, Boolean> otherHumanActiveByGame = new java.util.concurrent.ConcurrentHashMap<>();
     /** Latest state and open prompt per game (replayed when a connection joins the game). */
     private final ReplayCache replay = new ReplayCache();
     private final LobbyPublisher lobby;
@@ -358,6 +366,7 @@ public class ProxyClient implements MageClient, CommandContext {
         }
         logger.info("Grace period expired without client reconnect. Cleaning up XMage session (server link "
                 + (session.isConnected() ? "up" : "DOWN") + ", games " + games.describeInProgress() + ").");
+        cleanupAbandonedOwnedTablesBeforeDisconnect();
         simManager.stopSims();
         stopSession(false);
         connected = false;
@@ -474,6 +483,7 @@ public class ProxyClient implements MageClient, CommandContext {
         // events of the previous user's still-running games (re-sent by the server over the
         // same channel) must be dropped, not forwarded
         games.clear();
+        otherHumanActiveByGame.clear();
         replay.clear();
         // drop callbacks still queued from the previous session instead of replaying them
         // to the new client (e.g. a WATCHGAME that lagged behind the update flood). Done
@@ -499,6 +509,204 @@ public class ProxyClient implements MageClient, CommandContext {
     public void markGameInactive(UUID gameId) {
         if (gameId != null) {
             games.markInactive(gameId);
+        }
+    }
+
+    @Override
+    public void onGameQuit(UUID gameId) {
+        if (gameId == null) {
+            return;
+        }
+        Boolean trackedOtherHuman = otherHumanActiveByGame.remove(gameId);
+        if (Boolean.TRUE.equals(trackedOtherHuman)) {
+            return;
+        }
+        simManager.stopSimsForGame(gameId);
+        cleanupOwnedAiOnlyTablesForGame(gameId, trackedOtherHuman, false);
+    }
+
+    @Override
+    public void onStopWatching(UUID gameId) {
+        if (gameId == null) {
+            return;
+        }
+        Boolean trackedOtherHuman = otherHumanActiveByGame.remove(gameId);
+        if (Boolean.TRUE.equals(trackedOtherHuman)) {
+            return;
+        }
+        cleanupOwnedAiOnlyTablesForGame(gameId, trackedOtherHuman, true);
+    }
+
+    @Override
+    public void onTableRemoved(UUID tableId) {
+        if (tableId != null) {
+            simManager.stopSimsForTable(tableId);
+        }
+    }
+
+    static boolean hasOtherActiveNonSimHuman(GameView view, SimManager simManager) {
+        if (view == null || view.getPlayers() == null) {
+            return false;
+        }
+        for (PlayerView player : view.getPlayers()) {
+            if (player != null && !player.isControlled() && !player.hasLeft() && player.isHuman()
+                    && (simManager == null || !simManager.isSimUsername(player.getName()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static String tableOwnerOf(TableView table) {
+        if (table == null || table.getControllerName() == null) {
+            return "";
+        }
+        String raw = table.getControllerName();
+        int comma = raw.indexOf(',');
+        return (comma >= 0 ? raw.substring(0, comma) : raw).trim();
+    }
+
+    static boolean isOwnedByUser(TableView table, String username) {
+        String owner = tableOwnerOf(table);
+        return !owner.isEmpty() && username != null && owner.equalsIgnoreCase(username.trim());
+    }
+
+    static boolean tableHasAnyHumanSeat(TableView table, SimManager simManager) {
+        return tableHasOtherHumanSeat(table, null, simManager);
+    }
+
+    static boolean tableHasOtherHumanSeat(TableView table, String username, SimManager simManager) {
+        if (table == null || table.getSeats() == null) {
+            return false;
+        }
+        for (SeatView seat : table.getSeats()) {
+            if (seat == null) {
+                continue;
+            }
+            String name = seat.getPlayerName();
+            if (name == null || name.trim().isEmpty()) {
+                continue;
+            }
+            if (username != null && name.trim().equalsIgnoreCase(username.trim())) {
+                continue;
+            }
+            PlayerType type = seat.getPlayerType();
+            boolean isHumanType = type == null || type == PlayerType.HUMAN;
+            if (isHumanType && (simManager == null || !simManager.isSimUsername(name))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void cleanupOwnedAiOnlyTablesForGame(UUID gameId, Boolean trackedOtherHuman, boolean requireZeroHumansOnTable) {
+        if (!connected && !session.isConnected()) {
+            return;
+        }
+        try {
+            UUID roomId = session.getMainRoomId();
+            if (roomId == null) {
+                return;
+            }
+            java.util.Collection<TableView> tables = session.getTables(roomId);
+            if (tables == null) {
+                return;
+            }
+            String user = profileUsername();
+            for (TableView table : tables) {
+                if (table == null || table.getTableId() == null || table.getTableState() == TableState.FINISHED) {
+                    continue;
+                }
+                if (table.getGames() == null || !table.getGames().contains(gameId)) {
+                    continue;
+                }
+                boolean owner = isOwnedByUser(table, user) || session.isTableOwner(roomId, table.getTableId());
+                if (!owner) {
+                    continue;
+                }
+                if (requireZeroHumansOnTable && tableHasAnyHumanSeat(table, simManager)) {
+                    continue;
+                }
+                if (trackedOtherHuman == null && tableHasOtherHumanSeat(table, user, simManager)) {
+                    continue;
+                }
+                simManager.stopSimsForTable(table.getTableId());
+                if (requireZeroHumansOnTable) {
+                    try {
+                        session.quitMatch(gameId);
+                    } catch (Exception ignored) {
+                    }
+                }
+                session.removeTable(roomId, table.getTableId());
+                lobby.publishSoon();
+            }
+        } catch (Exception ex) {
+            logger.log(Level.FINE, "cleanupOwnedAiOnlyTablesForGame failed for " + gameId, ex);
+        }
+    }
+
+    private void cleanupAbandonedOwnedTablesBeforeDisconnect() {
+        if (!connected || !session.isConnected()) {
+            return;
+        }
+        try {
+            UUID roomId = session.getMainRoomId();
+            if (roomId == null) {
+                return;
+            }
+            java.util.Collection<TableView> tables = session.getTables(roomId);
+            if (tables == null) {
+                return;
+            }
+            String user = profileUsername();
+            for (TableView table : tables) {
+                if (table == null || table.getTableId() == null || table.getTableState() == TableState.FINISHED) {
+                    continue;
+                }
+                boolean owner = isOwnedByUser(table, user) || session.isTableOwner(roomId, table.getTableId());
+                if (!owner) {
+                    continue;
+                }
+                boolean otherHumanActive = false;
+                if (table.getGames() != null && !table.getGames().isEmpty()) {
+                    for (UUID gid : table.getGames()) {
+                        Boolean tracked = gid != null ? otherHumanActiveByGame.get(gid) : null;
+                        if (Boolean.TRUE.equals(tracked)) {
+                            otherHumanActive = true;
+                            break;
+                        }
+                        if (tracked == null && tableHasOtherHumanSeat(table, user, simManager)) {
+                            otherHumanActive = true;
+                            break;
+                        }
+                    }
+                } else if (tableHasOtherHumanSeat(table, user, simManager)) {
+                    otherHumanActive = true;
+                }
+                if (otherHumanActive) {
+                    continue;
+                }
+                simManager.stopSimsForTable(table.getTableId());
+                if (table.getGames() != null) {
+                    for (UUID gid : table.getGames()) {
+                        if (gid == null) {
+                            continue;
+                        }
+                        games.markInactive(gid);
+                        try {
+                            session.sendPlayerAction(PlayerAction.CONCEDE, gid, null);
+                        } catch (Exception ignored) {
+                        }
+                        try {
+                            session.quitMatch(gid);
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+                session.removeTable(roomId, table.getTableId());
+            }
+        } catch (Exception ex) {
+            logger.log(Level.FINE, "cleanupAbandonedOwnedTablesBeforeDisconnect failed", ex);
         }
     }
 
@@ -933,11 +1141,21 @@ public class ProxyClient implements MageClient, CommandContext {
         GameView view = GameActivity.viewOf(data);
         if (view != null) {
             gameActivity.commanderDamage(gameId, view);
+            if (view.getPlayers() != null && !view.getPlayers().isEmpty()) {
+                otherHumanActiveByGame.put(gameId, hasOtherActiveNonSimHuman(view, simManager));
+            }
+        }
+        if (m == ClientCallbackMethod.GAME_OVER) {
+            otherHumanActiveByGame.remove(gameId);
         }
         if (m == ClientCallbackMethod.END_GAME_INFO && data instanceof GameEndView) {
             GameEndView end = (GameEndView) data;
             gameActivity.ended(gameId, GameActivity.outcome(end.getClientPlayer() != null, end.hasWon(),
                     end.getGameInfo(), end.getAdditionalInfo()), end.getPlayers().size());
+            if (end.getMatchView() != null && end.getMatchView().getEndTime() != null) {
+                otherHumanActiveByGame.remove(gameId);
+                simManager.stopSimsForGame(gameId);
+            }
         }
     }
 
@@ -1031,6 +1249,7 @@ public class ProxyClient implements MageClient, CommandContext {
                 }
                 case "disconnect": {
                     cancelGraceTimer();
+                    cleanupAbandonedOwnedTablesBeforeDisconnect();
                     simManager.stopSims();
                     Connection logged = lastConnection;
                     lastConnection = null;

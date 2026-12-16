@@ -365,6 +365,19 @@ async function runConnect(
   }
 }
 
+/** Logs out cleanly from the proxy/server (releasing tables/bots immediately) before resetting local state. */
+export async function disconnectAndReset() {
+  if (gateway?.isOpen) {
+    try {
+      await Promise.race([
+        cmds.disconnect().catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 800)),
+      ])
+    } catch {}
+  }
+  reset()
+}
+
 export function reset() {
   activeAttempt++
   inFlight = null

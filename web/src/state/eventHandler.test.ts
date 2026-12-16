@@ -161,3 +161,51 @@ describe('eventHandler — who the game is waiting for', () => {
     expect(getState().waitingFor).toBeNull()
   })
 })
+
+describe('eventHandler — lobby cleanup for vanished or finished tables', () => {
+  beforeEach(() => {
+    setState({
+      phase: 'staging',
+      stagingTableId: 't-gone',
+      stagingIsTournament: true,
+      tableChatId: 'chat-t',
+      lobby: {
+        type: 'lobby',
+        tables: [
+          { tableId: 't-gone', tableState: 'WAITING' },
+          { tableId: 't-watch', tableState: 'DUELING' },
+        ],
+        users: [],
+        chatMessages: [],
+      } as never,
+      watchingTable: { tableId: 't-watch', tableState: 'DUELING' } as never,
+      resumingGameId: null,
+    })
+  })
+
+  it('clears stagingTableId and returns to lobby when the staging table is removed from lobby', () => {
+    handleMessage({
+      type: 'lobby',
+      tables: [{ tableId: 't-watch', tableState: 'DUELING' }],
+      users: [],
+      chatMessages: [],
+    } as never)
+
+    expect(getState().stagingTableId).toBeNull()
+    expect(getState().stagingIsTournament).toBe(false)
+    expect(getState().phase).toBe('lobby')
+  })
+
+  it('clears watchingTable and returns to lobby when the watched table becomes FINISHED', () => {
+    setState({ phase: 'spectating_pending', stagingTableId: null })
+    handleMessage({
+      type: 'lobby',
+      tables: [{ tableId: 't-watch', tableState: 'FINISHED' }],
+      users: [],
+      chatMessages: [],
+    } as never)
+
+    expect(getState().watchingTable).toBeNull()
+    expect(getState().phase).toBe('lobby')
+  })
+})

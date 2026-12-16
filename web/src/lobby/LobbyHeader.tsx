@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { reset } from '../state/store'
+import { disconnectAndReset } from '../state/store'
 import IconButton from '../ui/IconButton'
 import DropdownMenu from '../ui/DropdownMenu'
 import MenuItem from '../ui/MenuItem'
@@ -200,7 +200,7 @@ export default function LobbyHeader({
         {confirmDisconnect ? (
           <div className="lobby-disconnect-confirm">
             <span className="lobby-disconnect-confirm-label">{t('lobby', 'disconnect_confirm')}</span>
-            <Button variant="soft-danger" size="sm" onClick={reset}>{t('common', 'yes')}</Button>
+            <Button variant="soft-danger" size="sm" onClick={() => void disconnectAndReset()}>{t('common', 'yes')}</Button>
             <Button variant="subtle" size="sm" onClick={() => onConfirmDisconnect(false)}>{t('common', 'no')}</Button>
           </div>
         ) : null}

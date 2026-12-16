@@ -666,6 +666,8 @@ export const ru: TranslationSchema = {
     staging_leave_table: 'Покинуть стол',
     staging_remove_table: 'Удалить стол',
     staging_remove_table_confirm: 'Удалить стол «{name}»? Все сидящие будут удалены.',
+    staging_close_table: 'Закрыть стол',
+    staging_close_table_confirm: 'Закрыть текущий стол «{name}»? Это завершит матч и освободит стол.',
     staging_return_table: 'К столу',
     staging_back_hint: 'Вернуться в лобби, сохранив место',
     staging_waiting_player: 'Ожидание игрока…',
